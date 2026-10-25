@@ -6,6 +6,7 @@ import tempfile
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from .asr.engine import build_engine
 from .core.config import get_settings
 from .core.http import HttpClientHolder
 from .core.logging import configure_logging, request_id_middleware
@@ -50,6 +51,13 @@ async def lifespan(app: FastAPI):
     tts_cache = TTSCache(settings.tts_cache_db_path)
     app.state.tts_cache = tts_cache
 
+    # ASR 引擎（模型缺失/加载失败降级禁用，不阻塞启动）
+    app.state.asr_engine = build_engine(
+        settings.asr_model_dir,
+        enabled=settings.asr_enabled,
+        num_threads=settings.asr_num_threads,
+    )
+
     island_root = (
         Path(settings.island_cut_dir)
         if settings.island_cut_dir
@@ -62,6 +70,9 @@ async def lifespan(app: FastAPI):
     try:
         yield
     finally:
+        asr_engine = getattr(app.state, "asr_engine", None)
+        if asr_engine is not None:
+            asr_engine.close()
         await proxy_service.close()
         await http_holder.close()
         await v2_browser.close()
@@ -232,6 +243,13 @@ def create_app() -> FastAPI:
 
     from .reversing.router import build_router as _build_reversing
     app.include_router(_build_reversing(settings))
+
+    from .asr.router import build_router as _build_asr
+
+    def _asr_engine_dep(request: _Req):
+        return getattr(request.app.state, "asr_engine", None)
+
+    app.include_router(_build_asr(_asr_engine_dep, settings))
 
     return app
 

@@ -33,6 +33,16 @@ class Settings(BaseSettings):
 
     tts_cache_db_path: str = "./tts_cache.db"
 
+    # --- ASR（实时语音转文字：WS 音频入 / JSON 文字出，sherpa-onnx 流式 zipformer）---
+    # 模型缺目录 / 加载失败自动降级为禁用（WS 报错提示），不阻塞应用启动。
+    # 本地开发下载模型见 docs/asr-service.md；Docker 镜像在构建期烤进 /app/models。
+    asr_enabled: bool = True
+    asr_model_dir: str = "/app/models/sherpa-onnx-streaming-zipformer-bilingual-zh-en-2023-02-20"
+    asr_num_threads: int = 1  # 2C2G：单线程解码，并发容量靠 asr_max_sessions 限
+    asr_max_sessions: int = 2  # 并发识别会话上限，超限 WS 以 1013 拒绝
+    asr_idle_timeout_sec: int = 120  # 会话无消息多久后服务端主动关闭
+    asr_max_frame_bytes: int = 65536  # 单个音频二进制帧上限（≈2s@16k/s16）
+
     # --- Proxy sidecar（mihomo 边车：订阅 URL → 白名单模块出站代理）---
     proxy_data_dir: str = ""  # 空 = 系统临时目录 / rt_proxy；生产挂 /data
     mihomo_api_base: str = "http://127.0.0.1:9090"  # external-controller（仅容器内回环）
