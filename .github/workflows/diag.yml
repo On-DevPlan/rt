@@ -1,0 +1,54 @@
+name: Diag
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/diag.yml
+
+permissions:
+  contents: write
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Collect server diagnostics
+        env:
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+          PORT: ${{ secrets.PORT || 22 }}
+          HOST: ${{ secrets.HOST }}
+          USERNAME: ${{ secrets.USERNAME }}
+        run: |
+          printf '%s\n' "$SSH_KEY" > /tmp/diag_key
+          chmod 600 /tmp/diag_key
+          ssh -i /tmp/diag_key -p "$PORT" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 "$USERNAME@$HOST" 'bash -s' > diag-report.txt 2>&1 <<'REMOTE'
+          set +e
+          echo '=== date'; date
+          echo '=== uptime/free'; uptime; nproc; free -m
+          echo '=== dmesg-oom'; dmesg -T 2>&1 | grep -iE 'oom|killed process|out of memory|segfault' | tail -n 80
+          echo '=== dmesg-tail'; dmesg -T 2>&1 | tail -n 30
+          echo '=== journal-oom'; journalctl -k --no-pager 2>&1 | grep -iE 'oom|killed process|out of memory|segfault' | tail -n 80
+          echo '=== docker-ps'; docker ps -a
+          echo '=== docker-inspect'; docker inspect -f 'OOMKilled={{.State.OOMKilled}} Restarts={{.RestartCount}} StartedAt={{.State.StartedAt}} Status={{.State.Status}} Mem={{.HostConfig.Memory}}' rt_app
+          echo '=== docker-stats'; docker stats --no-stream
+          echo '=== docker-top'; docker top rt_app
+          echo '=== docker-logs'; docker logs --tail 150 rt_app 2>&1
+          echo '=== supervisord'; docker exec rt_app tail -n 150 /var/log/supervisord.log 2>&1
+          echo '=== backend-err'; docker exec rt_app tail -n 400 /var/log/backend.err.log 2>&1
+          echo '=== backend-out'; docker exec rt_app tail -n 200 /var/log/backend.out.log 2>&1
+          echo '=== nginx-err'; docker exec rt_app tail -n 60 /var/log/nginx/error.log 2>&1
+          echo '=== END'
+          REMOTE
+
+      - name: Publish report to diag-logs branch
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git checkout -b diag-logs
+          git add diag-report.txt
+          git commit -m 'diag: server report'
+          git push origin diag-logs --force
