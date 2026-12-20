@@ -88,7 +88,9 @@ jobs:
         id: content
         run: |
           set -euo pipefail
-          CID=$(docker create rt-assets:latest)
+          # FROM scratch 的镜像没有 CMD，docker create 必须显式给一个命令
+          # （容器不会被启动，命令只是占位；镜像里没有可执行文件也无所谓）。
+          CID=$(docker create rt-assets:latest true)
           docker cp "$CID:/assets/manifest.txt" /tmp/assets_manifest.txt
           docker rm "$CID" >/dev/null
           cat /tmp/assets_manifest.txt
@@ -167,7 +169,7 @@ jobs:
 
               echo "Materializing /assets -> $APP_DIR/data/assets ..."
               mkdir -p "$APP_DIR/data/assets"
-              CID=$(docker create rt-assets:latest)
+              CID=$(docker create rt-assets:latest true)
               docker cp "$CID:/assets/." "$APP_DIR/data/assets/"
               docker rm "$CID" >/dev/null
               docker rmi rt-assets:latest >/dev/null 2>&1 || true
