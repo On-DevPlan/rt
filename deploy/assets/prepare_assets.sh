@@ -1,106 +1,92 @@
 #!/usr/bin/env bash
-# 构建 rt-assets 镜像用：把 rt 运行时需要的「非代码资产」全部物化到 /assets：
-#   models/docaligner/*.onnx    DocAligner 检测权重（doc_crop）
-#   models/sherpa-onnx-.../*    ASR 流式 zipformer int8 模型
-#   ms-playwright/*             Playwright Chromium 浏览器（代码在 py wheel，浏览器本体在这）
-#   sysroot/**                  tesseract / ffmpeg 二进制 + 系统共享库 + tessdata + 字体
-#                               （从本次新装 .deb 解包出来，与主镜像同为 bookworm，可重定位）
-#   bin/mihomo                  mihomo 静态二进制
-#   assets.env                  主容器要注入的 PATH / LD_LIBRARY_PATH / TESSDATA_PREFIX
-#   manifest.txt                版本清单
+# 构建 rt-assets 镜像用：把 rt 运行时的「冷加载资产」物化到 /assets：
+#   models/docaligner/*.onnx    DocAligner 检测权重（~101MB，SHA-256 校验）
+#   models/sherpa-onnx-.../*    ASR 流式 zipformer int8 模型（~198MB，SHA-256 校验）
+#   ms-playwright/*             Playwright Chromium headless shell（浏览器本体）
+#   manifest.txt                版本清单 + content 指纹
+#
+# 只放数据，不放系统二进制：tesseract / ffmpeg / mihomo 留在主镜像（apt 装），
+# 免掉 sysroot 重定位和全容器 LD_LIBRARY_PATH。
+#
+# ASSETS_CACHE_DIR：可选的下载缓存目录（BuildKit cache mount 挂进来）。
+#   设了就先下到缓存目录、再拷进 ASSETS_DIR——这样改 uv.lock 触发重建时，
+#   浏览器与权重不会重新下载（缓存里已有 → playwright / 下载器都判定「已存在」）。
+#   没设就直接下到 ASSETS_DIR（本地调试用）。
 set -euo pipefail
 
 ASSETS_DIR="${ASSETS_DIR:-/assets}"
+ASSETS_CACHE_DIR="${ASSETS_CACHE_DIR:-}"
 BACKEND_DIR="${BACKEND_DIR:-/tmp/backend}"
 SCRIPTS_DIR="$(cd "$(dirname "$0")" && pwd)"
 ASR_MODEL_NAME="sherpa-onnx-streaming-zipformer-bilingual-zh-en-2023-02-20"
-MIHOMO_VERSION="${MIHOMO_VERSION:-v1.19.32}"
 
-mkdir -p "$ASSETS_DIR/models/docaligner" "$ASSETS_DIR/models/$ASR_MODEL_NAME" \
-         "$ASSETS_DIR/ms-playwright" "$ASSETS_DIR/bin" "$ASSETS_DIR/sysroot"
+WORK_DIR="$ASSETS_DIR"
+if [ -n "$ASSETS_CACHE_DIR" ]; then
+  WORK_DIR="$ASSETS_CACHE_DIR"
+fi
 
-export DEBIAN_FRONTEND=noninteractive
+mkdir -p "$WORK_DIR/models/docaligner" "$WORK_DIR/models/$ASR_MODEL_NAME" "$WORK_DIR/ms-playwright"
 
-echo "== [1/7] snapshot installed dpkg packages"
-dpkg-query -W -f='${Package}=${Version}\n' | sort > /tmp/pkg-before.txt
+echo "== [1/5] Playwright Chromium（headless shell）"
+# 浏览器 revision 由 playwright 包版本决定 —— 这里装的是 backend/uv.lock 里那个版本，
+# 与主镜像的 playwright 严格一致（不一致会报 "Executable doesn't exist"）。
+#
+# --only-shell：只装 headless shell（~90MB），完整 chromium 约 170MB。
+# ⚠️ 前提是 headless=True。后端唯一的浏览器启动点是
+#    sicau_timetable_v2/browser.py 的 chromium.launch(headless=...)，
+#    默认值 True（sicau_v2_headless）。要跑有头模式必须去掉 --only-shell。
+PLAYWRIGHT_BROWSERS_PATH="$WORK_DIR/ms-playwright" \
+  "$BACKEND_DIR/.venv/bin/playwright" install --only-shell chromium
 
-echo "== [2/7] install Playwright Chromium (+deps) / tesseract / ffmpeg"
-apt-get update
-# playwright --with-deps 会 apt-get install chromium 所需的系统库与字体；
-# 浏览器本体落到 PLAYWRIGHT_BROWSERS_PATH（资产卷），不进主镜像。
-PLAYWRIGHT_BROWSERS_PATH="$ASSETS_DIR/ms-playwright" \
-  "$BACKEND_DIR/.venv/bin/playwright" install --with-deps chromium
-apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-osd ffmpeg
+echo "== [2/5] doc_crop DocAligner 权重"
+PYTHONPATH="$BACKEND_DIR/src" "$BACKEND_DIR/.venv/bin/python" -m rt_backend.doc_crop.weights \
+  --models-dir "$WORK_DIR/models/docaligner"
 
-echo "== [3/7] build relocated sysroot from newly installed .deb packages"
-dpkg-query -W -f='${Package}=${Version}\n' | sort > /tmp/pkg-after.txt
-comm -13 /tmp/pkg-before.txt /tmp/pkg-after.txt > /tmp/pkg-new.txt
-echo "new packages: $(wc -l < /tmp/pkg-new.txt)"
-rm -rf /tmp/debs && mkdir -p /tmp/debs
-(
-  cd /tmp/debs
-  while IFS= read -r spec; do
-    [ -z "$spec" ] && continue
-    apt-get download "$spec" >/dev/null 2>&1 || apt-get download "${spec%%=*}"
-  done < /tmp/pkg-new.txt
-  for f in *.deb; do dpkg-deb -x "$f" "$ASSETS_DIR/sysroot"; done
-)
-rm -rf /tmp/debs
-# 清掉体积大又用不到的东西（文档 / man / locale）
-rm -rf "$ASSETS_DIR/sysroot/usr/share/doc" "$ASSETS_DIR/sysroot/usr/share/man" \
-       "$ASSETS_DIR/sysroot/usr/share/locale" "$ASSETS_DIR/sysroot/usr/share/info" \
-       "$ASSETS_DIR/sysroot/usr/share/lintian" "$ASSETS_DIR/sysroot/usr/share/common-licenses"
+echo "== [3/5] ASR sherpa-onnx 模型"
+"$BACKEND_DIR/.venv/bin/python" "$SCRIPTS_DIR/fetch_asr_model.py" \
+  "$WORK_DIR/models/$ASR_MODEL_NAME"
 
-# 校验关键二进制/distro 依赖都已就位
-test -x "$ASSETS_DIR/sysroot/usr/bin/tesseract"
-test -x "$ASSETS_DIR/sysroot/usr/bin/ffmpeg"
-TESSDATA_DIR="$(find "$ASSETS_DIR/sysroot" -type d -name tessdata | head -1)"
-if [ -z "$TESSDATA_DIR" ] || [ ! -f "$TESSDATA_DIR/osd.traineddata" ]; then
-  echo "ERROR: osd.traineddata not found under sysroot" >&2
+echo "== [4/5] 浏览器冒烟（确认这批资产真能跑起来）"
+# 浏览器真起不来是最难查的一类问题（缺系统库 / revision 不匹配），
+# 在构建期就炸掉，别留到线上第一次请求。
+CHROME=""
+for pat in chrome-headless-shell headless_shell; do
+  CHROME="$(find "$WORK_DIR/ms-playwright" -type f -name "$pat" | head -1)"
+  [ -n "$CHROME" ] && break
+done
+if [ -z "$CHROME" ]; then
+  echo "ERROR: ms-playwright 里找不到 chromium headless shell" >&2
   exit 1
 fi
-echo "tessdata: $TESSDATA_DIR"
+echo "chrome: $CHROME"
+"$CHROME" --version
+timeout 60 "$CHROME" --no-sandbox --headless --disable-gpu \
+  --dump-dom "data:text/html,<h1>ok</h1>" | grep -q ok
 
-echo "== [4/7] mihomo binary"
-case "$(uname -m)" in
-  x86_64) a=amd64-compatible ;;
-  aarch64) a=arm64 ;;
-  *) echo "unsupported arch: $(uname -m)" >&2; exit 1 ;;
-esac
-curl -fsSL "https://github.com/MetaCubeX/mihomo/releases/download/${MIHOMO_VERSION}/mihomo-linux-${a}-${MIHOMO_VERSION}.gz" \
-  | gzip -dc > "$ASSETS_DIR/bin/mihomo"
-chmod +x "$ASSETS_DIR/bin/mihomo"
-"$ASSETS_DIR/bin/mihomo" -v
+echo "== [5/5] 汇总到 $ASSETS_DIR + manifest"
+if [ "$WORK_DIR" != "$ASSETS_DIR" ]; then
+  mkdir -p "$ASSETS_DIR/models"
+  rm -rf "$ASSETS_DIR/ms-playwright" "$ASSETS_DIR/models/docaligner" "$ASSETS_DIR/models/$ASR_MODEL_NAME"
+  cp -a "$WORK_DIR/ms-playwright" "$ASSETS_DIR/"
+  cp -a "$WORK_DIR/models/docaligner" "$ASSETS_DIR/models/"
+  cp -a "$WORK_DIR/models/$ASR_MODEL_NAME" "$ASSETS_DIR/models/"
+fi
 
-echo "== [5/7] doc_crop + ASR model weights"
-PYTHONPATH="$BACKEND_DIR/src" "$BACKEND_DIR/.venv/bin/python" -m rt_backend.doc_crop.weights \
-  --models-dir "$ASSETS_DIR/models/docaligner"
-"$BACKEND_DIR/.venv/bin/python" "$SCRIPTS_DIR/fetch_asr_model.py" \
-  "$ASSETS_DIR/models/$ASR_MODEL_NAME"
-
-echo "== [6/7] assets.env"
-ARCH="$(uname -m)"
-REL_TESSDATA="${TESSDATA_DIR#$ASSETS_DIR}"
-cat > "$ASSETS_DIR/assets.env" <<EOF
-# Generated by deploy/assets/prepare_assets.sh — 路径按容器内挂载点 /app/assets 写死
-export RT_ASSETS_PATH=/app/assets/sysroot/usr/bin
-export RT_ASSETS_LD_LIBRARY_PATH=/app/assets/sysroot/usr/lib/${ARCH}-linux-gnu:/app/assets/sysroot/lib/${ARCH}-linux-gnu
-export RT_ASSETS_TESSDATA_PREFIX=/app/assets${REL_TESSDATA}
-export PLAYWRIGHT_BROWSERS_PATH=/app/assets/ms-playwright
-EOF
-
-echo "== [7/7] manifest"
-PLAYWRIGHT_VER="$("$BACKEND_DIR/.venv/bin/python" -c 'import importlib.metadata as m; print(m.version("playwright"))')"
 {
   echo "built_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   echo "os=$(. /etc/os-release; echo "$PRETTY_NAME")"
-  echo "arch=${ARCH}"
-  echo "mihomo=${MIHOMO_VERSION}"
-  echo "playwright=${PLAYWRIGHT_VER}"
-  echo "docaligner=$(ls "$ASSETS_DIR/models/docaligner" | tr '\n' ',' )"
-  echo "asr=${ASR_MODEL_NAME}"
+  echo "arch=$(uname -m)"
+  echo "playwright=$("$BACKEND_DIR/.venv/bin/python" -c 'import importlib.metadata as m; print(m.version("playwright"))')"
+  echo "asr_model=$ASR_MODEL_NAME"
   ls "$ASSETS_DIR/ms-playwright" | sed 's/^/browser=/'
 } > "$ASSETS_DIR/manifest.txt"
+
+# content 指纹：覆盖 assets 下每个文件（sha256sum 的输出行含相对路径）。
+# 服务器侧拿它跟宿主卷里已有的 manifest 比：一致 → 跳过 docker cp（几百 MB 不重传）。
+CONTENT_FINGERPRINT="$(cd "$ASSETS_DIR" && find . -type f ! -name manifest.txt -print0 \
+  | sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)"
+echo "content_fingerprint=$CONTENT_FINGERPRINT" >> "$ASSETS_DIR/manifest.txt"
+
 cat "$ASSETS_DIR/manifest.txt"
 du -sh "$ASSETS_DIR"/* | sort -h
 echo "== assets ready =="

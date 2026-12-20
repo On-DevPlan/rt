@@ -1,8 +1,11 @@
 """DocAligner 1.1.1 ONNX 权重清单与下载器（Apache-2.0, DocsaidLab）。
 
-权重共 ~101MB，**不进 git、也不烤进镜像**：
-- 生产：deploy.yml 把宿主机 `$APP_DIR/data/docaligner` 挂载到 `/app/models/docaligner`（跨镜像复用），
-  服务启动预热 / 首次请求发现权重缺失时自动调用本模块下载并校验 SHA-256，之后一直复用卷里的文件。
+权重共 ~101MB，**不进 git、也不烤进主镜像**：
+- 生产：由 rt-assets 资产镜像在构建期下载 + 校验 SHA-256，物化到宿主机
+  `$APP_DIR/data/assets` 后只读挂到容器的 `/app/assets`（权重落在
+  `/app/assets/models/docaligner`），跨镜像 / 跨版本复用。
+  服务启动预热 / 首次请求发现权重缺失时自动调用本模块下载并校验 SHA-256 —— 这是
+  资产卷没挂上时的兜底路径，资产卷正常时不会触发。
 - 本地开发：`DOC_CROP_MODEL_DIR=<dir> uv run python -m rt_backend.doc_crop.weights --models-dir <dir>`
 
 下载地址与校验值来自官方文档 https://docsaid.org/en/models/docaligner

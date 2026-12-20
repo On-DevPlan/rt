@@ -37,3 +37,6 @@ src/
 - Nginx 对外提供 SPA 路由回退与 `/health` 健康检查。
 - GitHub Actions 工作流模仿参考项目 `ve` 的 Docker 打包 + SCP + SSH 发布流程，外部映射端口为 `81`。
 - 包管理器统一为 `pnpm`，锁文件为 `pnpm-lock.yaml`。
+- 权重（DocAligner / ASR）与浏览器这类大资产走独立的 `rt-assets` 纯数据镜像：
+  构建期下载校验，物化到宿主机卷后只读挂进主容器，主镜像不再重复下载。
+  详见 [docs/assets-image.md](docs/assets-image.md)。

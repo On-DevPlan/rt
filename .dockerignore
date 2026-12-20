@@ -4,6 +4,11 @@ dist
 .github
 README.md
 
+# 本机 agent 工作区：.claude/repo 下是十几个 clone 的参考仓库（几百 MB），
+# .tool/ 是脚本产物。都不该进构建上下文（Dockerfile 里是 COPY . .）。
+.claude
+.tool
+
 # Python 虚拟环境与缓存绝不进构建上下文：
 # Dockerfile 里是 COPY backend/ /app/backend/，本地跑过一次 uv sync 之后
 # backend/.venv 就有 600MB+，而且全是宿主平台的二进制。

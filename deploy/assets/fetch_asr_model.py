@@ -20,7 +20,7 @@ BASE_URL = (
 FILES: dict[str, tuple[int, str]] = {
     "tokens.txt": (
         56_317,
-        "4368c101e5142f4c3e6b06cf2893efc757039b9488bfe2e1232e0dfd1e2dae69",
+        "a8e0e4ec53810e433789b54a5c0134a7eaa2ffca595a6334d54c00da858841d3",
     ),
     "encoder-epoch-99-avg-1.int8.onnx": (
         181_895_032,

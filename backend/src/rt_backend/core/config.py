@@ -20,6 +20,10 @@ class Settings(BaseSettings):
     sicau_request_timeout_sec: int = 30
 
     # --- SICAU timetable v2 (WebVPN + Playwright) ---
+    # ⚠️ 资产卷里只装了 chromium **headless shell**（比完整 chromium 省 ~80MB）：
+    #    设成 False（有头模式）会找不到可执行文件。真要有头模式，去掉
+    #    Dockerfile.assets 里 `playwright install --only-shell chromium` 的 --only-shell
+    #    重建资产镜像。
     sicau_v2_headless: bool = True
     sicau_v2_browser_timeout_ms: int = 60_000
     sicau_v2_total_timeout_sec: int = 90
@@ -35,9 +39,11 @@ class Settings(BaseSettings):
 
     # --- ASR（实时语音转文字：WS 音频入 / JSON 文字出，sherpa-onnx 流式 zipformer）---
     # 模型缺目录 / 加载失败自动降级为禁用（WS 报错提示），不阻塞应用启动。
-    # 本地开发下载模型见 docs/asr-service.md；Docker 镜像在构建期烤进 /app/models。
+    # 模型由 rt-assets 资产镜像提供：构建期下载 + SHA-256 校验，物化到宿主机卷后
+    # 只读挂到 /app/assets —— 运行期不再下载。本地开发用 ASR_MODEL_DIR 指到自己的
+    # 模型目录，或直接 `python deploy/assets/fetch_asr_model.py <dir>` 下载。
     asr_enabled: bool = True
-    asr_model_dir: str = "/app/models/sherpa-onnx-streaming-zipformer-bilingual-zh-en-2023-02-20"
+    asr_model_dir: str = "/app/assets/models/sherpa-onnx-streaming-zipformer-bilingual-zh-en-2023-02-20"
     asr_num_threads: int = 1  # 2C2G：单线程解码，并发容量靠 asr_max_sessions 限
     asr_max_sessions: int = 2  # 并发识别会话上限，超限 WS 以 1013 拒绝
     asr_idle_timeout_sec: int = 120  # 会话无消息多久后服务端主动关闭
@@ -65,10 +71,11 @@ class Settings(BaseSettings):
     reversing_pow_bits: int = 20
 
     # --- Doc crop（证件/文档主体裁剪：DocAligner ONNX + OpenCV，无状态不存储）---
-    # 模型目录：权重（~101MB）不进 git、也不烤进镜像——deploy.yml 把宿主机卷
-    # $APP_DIR/data/docaligner 挂到 /app/models/docaligner，跨镜像复用；本地开发用
-    # DOC_CROP_MODEL_DIR 指到自己的权重目录。缺权重时启动预热 / 首次请求会自动下载并校验 SHA-256。
-    doc_crop_model_dir: str = "/app/models/docaligner"
+    # 模型目录：权重（~101MB）不进 git、也不烤进主镜像——由 rt-assets 资产镜像提供
+    # （构建期下载 + SHA-256 校验），部署侧物化到宿主机卷后只读挂到 /app/assets。
+    # 本地开发用 DOC_CROP_MODEL_DIR 指到自己的权重目录；权重缺失时启动预热 /
+    # 首次请求会自动下载并校验 SHA-256（资产卷没挂上时的兜底路径）。
+    doc_crop_model_dir: str = "/app/assets/models/docaligner"
     doc_crop_models: str = "fastvit_sa24,lcnet100,fastvit_t8"  # 逗号分隔的 DocAligner 变体
     doc_crop_auto_download: bool = True  # 权重缺失时：启动预热 / 首次请求自动从 docsaid.org 下载并校验 SHA-256
     doc_crop_max_upload_mb: int = 25  # 上传上限（nginx client_max_body_size=50m 留余量给 multipart 开销）

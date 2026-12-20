@@ -1,9 +1,35 @@
 name: Deploy
 
+# 主镜像部署。构建产物只有一个：rt:latest（应用代码 + Python 运行时 + nginx/supervisor）。
+# 权重与浏览器**不在这里**——它们在 rt-assets 资产镜像里（Assets workflow，手动触发），
+# 部署时只把宿主机卷 $APP_DIR/data/assets 只读挂进容器。
+#
+# 💡 本 workflow 全程不碰那些大文件：不下、不传、不覆盖。
+#    日常推送链路的带宽只花在一个 rt.tar.gz 上；资产什么时候刷新，由人主动决定。
+#
+# 为什么 CI 里不再有 pnpm install / pnpm run build：
+#   Dockerfile 的前端阶段已经在容器里做了一遍，runner 上生成的 dist 从来没被用过 ——
+#   两遍都是白跑（还白下载一次 npm 依赖）。
 on:
   push:
     branches: [ main, deploy ]
+    paths:
+      - "src/**"
+      - "public/**"
+      - "backend/**"
+      - "deploy/Dockerfile"
+      - "deploy/nginx.conf"
+      - "deploy/supervisord.conf"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "index.html"
+      - "vite.config.js"
+      - ".github/workflows/deploy.yml"
   workflow_dispatch:
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   deploy:
@@ -13,28 +39,25 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3
 
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Build app
-        run: pnpm run build
-
+      # cache-from/to: type=gha —— 主镜像的层（apt / wheels / 前端依赖）在下次构建里
+      # 直接命中缓存，不用重下。只有真正改动的层才重新构建。
       - name: Build Docker image
-        run: |
-          docker build -t rt:latest .
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./deploy/Dockerfile
+          tags: rt:latest
+          load: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
 
       - name: Save Docker image
         run: |
           docker save rt:latest | gzip > app.tar.gz
+          ls -lh app.tar.gz
 
       - name: Copy files to server
         uses: appleboy/scp-action@v0.1.7
@@ -58,18 +81,56 @@ jobs:
           command_timeout: 10m
           script: |
             bash -c '
+            set -euo pipefail
             APP_DIR="$HOME/app"
             CONTAINER_NAME="rt_app"
             IMAGE_NAME="rt"
             PORT=81
+            ASSETS_DIR="$APP_DIR/data/assets"
 
             mkdir -p $APP_DIR
             cd $APP_DIR
 
             echo "Loading Docker image..."
             docker load < app.tar.gz
-
             rm app.tar.gz
+
+            # ── 资产卷预检（必须在停旧容器之前）──
+            # 主镜像自声明它需要哪一版资产（/app/assets.source_fingerprint）；
+            # 宿主卷里 assets/source.fingerprint 是上次 Assets workflow 物化时写的。
+            # 对不上 = 资产没跟着代码更新 → 直接失败，别把线上服务停掉再发现不对。
+            EXPECTED=$(docker run --rm --entrypoint cat "$IMAGE_NAME:latest" /app/assets.source_fingerprint | tr -d "\r\n")
+            ACTUAL=$(cat "$ASSETS_DIR/source.fingerprint" 2>/dev/null | tr -d "\r\n" || true)
+            if [ -z "$ACTUAL" ]; then
+              echo "ERROR: 资产卷缺失 —— $ASSETS_DIR 不存在或没有 source.fingerprint"
+              echo "       请先跑 GitHub Actions 的 Assets workflow（它负责下载权重/浏览器并物化到该目录）"
+              echo "       首次上线这套架构时，这一步是必须的：旧容器还在跑，不会被停掉。"
+              exit 1
+            fi
+            if [ "$EXPECTED" != "$ACTUAL" ]; then
+              echo "ERROR: 资产版本不匹配"
+              echo "  镜像期望: $EXPECTED"
+              echo "  宿主资产: $ACTUAL"
+              echo "       改了 deploy/assets/** 或 Dockerfile.assets 时，Assets workflow 会重建资产；"
+              echo "       等它跑完（资产指纹刷新）再重跑本 workflow。"
+              exit 1
+            fi
+            echo "assets fingerprint OK: $ACTUAL"
+
+            # 关键资产在位检查（文件名不写死，从 manifest 读）
+            ASR_MODEL=$(sed -n "s/^asr_model=//p" "$ASSETS_DIR/manifest.txt" 2>/dev/null || true)
+            if [ -z "$ASR_MODEL" ] || [ ! -f "$ASSETS_DIR/models/$ASR_MODEL/tokens.txt" ]; then
+              echo "ERROR: ASR 模型缺失（manifest 里的 asr_model=$ASR_MODEL）"
+              exit 1
+            fi
+            if ! ls "$ASSETS_DIR"/models/docaligner/*.onnx >/dev/null 2>&1; then
+              echo "ERROR: doc_crop 权重缺失（$ASSETS_DIR/models/docaligner）"
+              exit 1
+            fi
+            if [ ! -d "$ASSETS_DIR/ms-playwright" ]; then
+              echo "ERROR: 浏览器缺失（$ASSETS_DIR/ms-playwright）"
+              exit 1
+            fi
 
             echo "Stopping old container..."
             docker stop $CONTAINER_NAME 2>/dev/null || true
@@ -77,18 +138,16 @@ jobs:
 
             echo "Starting new container..."
             mkdir -p $APP_DIR/data
-            # doc_crop 模型权重（~101MB）：宿主机卷缓存，跨镜像/跨版本复用，不烤进镜像也不每次构建重复下载
-            mkdir -p $APP_DIR/data/docaligner
+            # 资产卷（权重 + 浏览器）只读挂载；数据卷（tts 缓存 / mihomo 配置）可写
             docker run -d \
               --name $CONTAINER_NAME \
               --restart unless-stopped \
               -p $PORT:80 \
               -v $APP_DIR/data:/data \
-              -v $APP_DIR/data/docaligner:/app/models/docaligner \
+              -v $ASSETS_DIR:/app/assets:ro \
               -e NODE_ENV=production \
               -e PROXY_DATA_DIR=/data \
               -e TTS_CACHE_DB_PATH=/data/tts_cache.db \
-              -e DOC_CROP_MODEL_DIR=/app/models/docaligner \
               -e SICAU_V2_GLM_API_KEY=${{ secrets.SICAU_V2_GLM_API_KEY }} \
               $IMAGE_NAME:latest
 
@@ -116,8 +175,10 @@ jobs:
                 echo "Backend check passed!"
                 echo "Checking mihomo sidecar (non-fatal)..."
                 docker exec $CONTAINER_NAME curl -sf http://127.0.0.1:9090/version || echo "WARN: mihomo not responding yet (check GET /api/proxy/status)"
-                echo "Checking doc_crop models (non-fatal, 首次部署后台下载权重可能需要几分钟)..."
+                echo "Checking doc_crop models (non-fatal, 资产卷缺失时模型不可用)..."
                 docker exec $CONTAINER_NAME curl -sf http://127.0.0.1:8080/api/doc-crop/health || echo "WARN: doc_crop not ready yet (check GET /api/doc-crop/health)"
+                echo "Checking browser from assets volume (non-fatal)..."
+                docker exec $CONTAINER_NAME sh -c "ls \$PLAYWRIGHT_BROWSERS_PATH" || echo "WARN: browser assets missing (check \$APP_DIR/data/assets/ms-playwright)"
                 echo "Deployment successful!"
                 echo "Application is running at: http://your-server-ip:$PORT"
                 exit 0

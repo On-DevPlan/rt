@@ -1,0 +1,51 @@
+# syntax=docker/dockerfile:1
+# rt-assets：把 rt 运行期要用的「冷加载资产」打成一个纯数据镜像（FROM scratch）。
+#
+# 资产内容（全部在**构建期**下载并校验，运行期零下载、零网络）：
+#   models/docaligner/*.onnx    DocAligner 检测权重（~101MB，SHA-256 校验）
+#   models/sherpa-onnx-.../*    ASR 流式 zipformer int8 模型（~198MB，SHA-256 校验）
+#   ms-playwright/*             Playwright Chromium headless shell（浏览器本体）
+#
+# 交付链路：assets.yml → docker save → scp → 服务器 docker load → docker cp 物化到
+#   $APP_DIR/data/assets → 主容器以 -v $APP_DIR/data/assets:/app/assets:ro 只读挂载。
+#   服务器侧按指纹比对：资产没变就整轮跳过（不重下、不重传、不覆盖）。
+#
+# ⚠️ 这里只放「数据」，不放系统二进制：
+#    tesseract / ffmpeg / mihomo 留在主镜像用 apt / curl 装。它们体积小、跟后端的
+#    subprocess 调用点强耦合；搬进资产卷就得做 sysroot 重定位 + 全容器
+#    LD_LIBRARY_PATH，那是最容易搞挂 python/nginx 主进程的地方。
+#    放纯数据的另一个好处：资产卷不依赖发行版，迁移/换机不会 ABI 不匹配。
+FROM python:3.12-slim-bookworm AS builder
+
+ENV DEBIAN_FRONTEND=noninteractive
+WORKDIR /tmp/backend
+
+# ca-certificates：资产下载走 HTTPS（docsaid.org / huggingface.co）
+RUN pip install --no-cache-dir uv \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+# 用与主镜像相同的 backend（pyproject/uv.lock）安装 playwright 包（代码+driver），
+# 保证浏览器 revision 与运行期 playwright 包版本严格匹配 —— 版本对不上会
+# 报 "Executable doesn't exist at .../chrome-linux/chrome"。
+COPY backend/ /tmp/backend/
+RUN uv sync --no-dev --frozen
+
+# 浏览器冒烟测试需要系统库（libnss3/libatk/…）。主镜像用 playwright install-deps
+# 装同一套；这里再装一份，是为了让构建期就能验证「浏览器真的能启动」，
+# 而不是等到线上第一次请求才炸。这一层只存在于 builder，不进最终数据镜像。
+RUN uv run --no-dev --frozen playwright install-deps chromium \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY deploy/assets/ /tmp/assets-scripts/
+
+# 下载走 BuildKit cache mount：Playwright / 权重落到 /cache 下，
+# 再拷进 /assets 提交进镜像层。改 uv.lock 触发重建时，浏览器与权重不会重新下载
+# （cache mount 跨构建保留；命中则 playwright 与下载器都判定「已存在」直接跳过）。
+RUN --mount=type=cache,target=/cache/rt-assets,sharing=locked \
+    ASSETS_CACHE_DIR=/cache/rt-assets bash /tmp/assets-scripts/prepare_assets.sh
+
+# 纯数据镜像：只保留 /assets 目录
+FROM scratch
+COPY --from=builder /assets /assets

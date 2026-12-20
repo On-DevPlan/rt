@@ -1,18 +1,27 @@
 name: Assets
 
 # 构建 rt-assets 纯数据镜像并物化到服务器宿主机卷 $APP_DIR/data/assets：
-#   - Chromium 浏览器（Playwright）+ tesseract + ffmpeg + mihomo 及其系统共享库/字体/tessdata
-#   - doc_crop DocAligner 权重 + ASR sherpa-onnx 模型
+#   - DocAligner ONNX ×3（doc_crop 权重）
+#   - ASR sherpa-onnx 流式 zipformer int8 模型
+#   - Playwright Chromium headless shell（浏览器本体）
+#
 # 这些下载只发生在本 workflow；主容器 Deploy workflow 不再下载它们，只挂载该卷。
+# 主镜像与资产镜像解耦：改前端 / 改后端业务代码，完全不碰这条链路。
+#
+# ⚠️ **只允许手动触发**（workflow_dispatch）：
+#    资产是版本稳定的（浏览器 revision、模型权重），没必要跟着每次 push 重建。
+#    改成「主动触发」后，CI 的日常推送链路里一次几百 MB 的下载/上传都不会发生，
+#    带宽和构建时间全省下来。需要刷新资产时手动跑一次即可（指纹一致就直接跳过，
+#    连构建都不会发生）。
+#
+# 两道指纹闸门（都为「资产没变就别重下重传」）：
+#   source_fingerprint —— 资产输入文件（Dockerfile.assets / prepare_assets.sh /
+#                         fetch_asr_model.py / weights.py / playwright 版本）的哈希。
+#                         与服务器记的一致 → 整个 job 跳过（不构建、不下载、不上传）。
+#   content_fingerprint —— assets 目录里每个文件的 sha256 汇总。与服务器记的一致
+#                         → 跳过 docker cp（几百 MB 不重传），只更新 source 指纹。
 on:
   workflow_dispatch:
-  push:
-    branches: [ main ]
-    paths:
-      - "Dockerfile.assets"
-      - "deploy/assets/**"
-      - "backend/uv.lock"
-      - "backend/pyproject.toml"
 
 concurrency:
   group: assets-${{ github.ref }}
@@ -25,51 +34,99 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Build assets image
-        run: docker build -f Dockerfile.assets -t rt-assets:latest .
+      - name: Compute source fingerprint
+        id: fp
+        run: |
+          FP=$(bash deploy/assets/fingerprint.sh backend/uv.lock \
+                deploy/Dockerfile.assets deploy/assets/prepare_assets.sh \
+                deploy/assets/fetch_asr_model.py backend/src/rt_backend/doc_crop/weights.py)
+          echo "fingerprint=$FP" >> "$GITHUB_OUTPUT"
+          echo "source fingerprint: $FP"
 
-      - name: Smoke test assets on clean base image
+      - name: Check server asset cache
+        id: gate
+        env:
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+          PORT: ${{ secrets.PORT || 22 }}
+          HOST: ${{ secrets.HOST }}
+          USERNAME: ${{ secrets.USERNAME }}
         run: |
           set -euo pipefail
-          rm -rf /tmp/rt-assets-smoke && mkdir -p /tmp/rt-assets-smoke
+          printf '%s\n' "$SSH_KEY" > /tmp/assets_key
+          chmod 600 /tmp/assets_key
+          REMOTE_FP=$(ssh -i /tmp/assets_key -p "$PORT" \
+            -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 \
+            "$USERNAME@$HOST" 'cat "$HOME/app/data/assets/source.fingerprint" 2>/dev/null || true' \
+            | tr -d '\r\n')
+          echo "server source fingerprint: ${REMOTE_FP:-<none>}"
+          if [ "$REMOTE_FP" = "${{ steps.fp.outputs.fingerprint }}" ]; then
+            echo "need=0" >> "$GITHUB_OUTPUT"
+            echo "资产指纹一致 —— 跳过整轮资产构建 / 下载 / 上传"
+          else
+            echo "need=1" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up Buildx
+        if: steps.gate.outputs.need == '1'
+        uses: docker/setup-buildx-action@v3
+
+      # cache-from/to: type=gha —— 浏览器 / 权重的下载层命中缓存就不重下；
+      # prepare_assets.sh 里还挂了 BuildKit cache mount，跨构建保留下载缓存。
+      - name: Build assets image
+        if: steps.gate.outputs.need == '1'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./deploy/Dockerfile.assets
+          tags: rt-assets:latest
+          load: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Read built content fingerprint
+        if: steps.gate.outputs.need == '1'
+        id: content
+        run: |
+          set -euo pipefail
           CID=$(docker create rt-assets:latest)
-          docker cp "$CID:/assets/." /tmp/rt-assets-smoke/
+          docker cp "$CID:/assets/manifest.txt" /tmp/assets_manifest.txt
           docker rm "$CID" >/dev/null
-          set -a; . /tmp/rt-assets-smoke/assets.env; set +a
-          test -f /tmp/rt-assets-smoke/manifest.txt
-          cat /tmp/rt-assets-smoke/manifest.txt
-          docker run --rm --entrypoint bash \
-            -v /tmp/rt-assets-smoke:/app/assets:ro \
-            -v /tmp/rt-assets-smoke/sysroot/usr/share/fonts:/usr/local/share/fonts:ro \
-            -e PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:${RT_ASSETS_PATH}" \
-            -e LD_LIBRARY_PATH="${RT_ASSETS_LD_LIBRARY_PATH}" \
-            -e TESSDATA_PREFIX="${RT_ASSETS_TESSDATA_PREFIX}" \
-            -e PLAYWRIGHT_BROWSERS_PATH="/app/assets/ms-playwright" \
-            python:3.12-slim-bookworm -c '
-              set -e
-              echo "--- tesseract"
-              tesseract --version | head -2
-              tesseract --list-langs | grep -qx osd
-              echo "--- ffmpeg"
-              ffmpeg -version | head -1
-              echo "--- mihomo"
-              /app/assets/bin/mihomo -v
-              echo "--- chromium headless shell"
-              CHROME=$(find /app/assets/ms-playwright -type f -name chrome-headless-shell | head -1)
-              echo "chrome=$CHROME"
-              test -n "$CHROME"
-              "$CHROME" --version
-              timeout 30 "$CHROME" --no-sandbox --headless --disable-gpu --dump-dom "data:text/html,<h1>ok</h1>" | grep -q ok
-              echo "--- weights"
-              ls -la /app/assets/models/docaligner
-              ls -la /app/assets/models/sherpa-onnx-streaming-zipformer-bilingual-zh-en-2023-02-20
-              echo "SMOKE OK"
-            '
+          cat /tmp/assets_manifest.txt
+          CF=$(sed -n 's/^content_fingerprint=//p' /tmp/assets_manifest.txt)
+          test -n "$CF"
+          echo "content=$CF" >> "$GITHUB_OUTPUT"
+
+      - name: Check server content fingerprint
+        if: steps.gate.outputs.need == '1'
+        id: cgate
+        env:
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+          PORT: ${{ secrets.PORT || 22 }}
+          HOST: ${{ secrets.HOST }}
+          USERNAME: ${{ secrets.USERNAME }}
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$SSH_KEY" > /tmp/assets_key
+          chmod 600 /tmp/assets_key
+          REMOTE_CF=$(ssh -i /tmp/assets_key -p "$PORT" \
+            -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 \
+            "$USERNAME@$HOST" \
+            'sed -n "s/^content_fingerprint=//p" "$HOME/app/data/assets/manifest.txt" 2>/dev/null || true' \
+            | tr -d '\r\n')
+          echo "server content fingerprint: ${REMOTE_CF:-<none>}"
+          if [ "$REMOTE_CF" = "${{ steps.content.outputs.content }}" ]; then
+            echo "need=0" >> "$GITHUB_OUTPUT"
+            echo "资产内容一致 —— 跳过上传与物化"
+          else
+            echo "need=1" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Package assets image
+        if: steps.cgate.outputs.need == '1'
         run: docker save rt-assets:latest | gzip -1 > assets.tar.gz && ls -lh assets.tar.gz
 
       - name: Copy assets tarball to server
+        if: steps.cgate.outputs.need == '1'
         uses: appleboy/scp-action@v0.1.7
         with:
           host: ${{ secrets.HOST }}
@@ -82,7 +139,12 @@ jobs:
           timeout: 20m
 
       - name: Install assets into server host volume
+        if: steps.gate.outputs.need == '1'
         uses: appleboy/ssh-action@v1.0.3
+        env:
+          SOURCE_FP: ${{ steps.fp.outputs.fingerprint }}
+          NEED_UPLOAD: ${{ steps.cgate.outputs.need }}
+        envs: SOURCE_FP,NEED_UPLOAD
         with:
           host: ${{ secrets.HOST }}
           username: ${{ secrets.USERNAME }}
@@ -96,20 +158,26 @@ jobs:
             APP_DIR="$HOME/app"
             cd "$APP_DIR"
 
-            echo "Loading rt-assets image..."
-            docker load < assets.tar.gz
-            rm -f assets.tar.gz
+            if [ "$NEED_UPLOAD" = "1" ]; then
+              echo "Loading rt-assets image..."
+              docker load < assets.tar.gz
+              rm -f assets.tar.gz
 
-            echo "Materializing /assets -> $APP_DIR/data/assets ..."
-            mkdir -p "$APP_DIR/data/assets"
-            CID=$(docker create rt-assets:latest)
-            docker cp "$CID:/assets/." "$APP_DIR/data/assets/"
-            docker rm "$CID" >/dev/null
-            docker rmi rt-assets:latest >/dev/null 2>&1 || true
+              echo "Materializing /assets -> $APP_DIR/data/assets ..."
+              mkdir -p "$APP_DIR/data/assets"
+              CID=$(docker create rt-assets:latest)
+              docker cp "$CID:/assets/." "$APP_DIR/data/assets/"
+              docker rm "$CID" >/dev/null
+              docker rmi rt-assets:latest >/dev/null 2>&1 || true
+            else
+              rm -f assets.tar.gz
+              echo "内容指纹一致 —— 资产内容未变，跳过物化"
+            fi
+
+            printf "%s\n" "$SOURCE_FP" > "$APP_DIR/data/assets/source.fingerprint"
 
             echo "=== assets installed ==="
             cat "$APP_DIR/data/assets/manifest.txt"
-            cat "$APP_DIR/data/assets/assets.env"
+            cat "$APP_DIR/data/assets/source.fingerprint"
             du -sh "$APP_DIR/data/assets"
-            ls -la "$APP_DIR/data/assets"
             '

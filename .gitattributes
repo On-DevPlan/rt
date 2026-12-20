@@ -1,0 +1,10 @@
+# 容器里跑的脚本与镜像构建文件必须是 LF —— CRLF 会让 bash 报
+# `bad interpreter: /bin/bash^M`，或者让 Dockerfile 的续行符失效。
+# 本机 core.autocrlf=true（Windows 默认）会把工作区换成 CRLF，所以在这里钉死。
+*.sh text eol=lf
+*.py text eol=lf
+Dockerfile text eol=lf
+Dockerfile.assets text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.conf text eol=lf

@@ -1,8 +1,9 @@
 # rt-backend
 
 FastAPI 后端（src layout，uv 管理）。架构与扩展规范见
-`../.claude/skills/rt-backend-extension/SKILL.md`；部署（Docker + nginx）见仓库根
-`Dockerfile` / `nginx.conf` / `supervisord.conf`。
+`../.claude/skills/rt-backend-extension/SKILL.md`；部署（Docker + nginx）见
+`../deploy/Dockerfile` / `../deploy/nginx.conf` / `../deploy/supervisord.conf`，
+资产镜像（权重 / 浏览器卷）见 `../docs/assets-image.md`。
 
 ## 本地运行
 
