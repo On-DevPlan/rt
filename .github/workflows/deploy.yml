@@ -54,21 +54,21 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Save Docker image
+      # 不用 appleboy/scp-action：大文件经它中转实测会挂起（nx-as 里 253MB 挂了 40min+）。
+      # 直接流式：docker save | gzip | ssh 'docker load' —— 不落中转 tar。
+      - name: Stream image to server
+        env:
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+          HOST: ${{ secrets.HOST }}
+          USERNAME: ${{ secrets.USERNAME }}
+          PORT: ${{ secrets.PORT || 22 }}
         run: |
-          docker save rt:latest | gzip > app.tar.gz
-          ls -lh app.tar.gz
-
-      - name: Copy files to server
-        uses: appleboy/scp-action@v0.1.7
-        with:
-          host: ${{ secrets.HOST }}
-          username: ${{ secrets.USERNAME }}
-          key: ${{ secrets.SSH_KEY }}
-          port: ${{ secrets.PORT || 22 }}
-          source: "app.tar.gz"
-          target: "~/app/"
-          strip_components: 0
+          set -euo pipefail
+          printf '%s\n' "$SSH_KEY" > /tmp/deploy_key
+          chmod 600 /tmp/deploy_key
+          docker save rt:latest | gzip | ssh -i /tmp/deploy_key -p "$PORT" \
+            -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 \
+            "$USERNAME@$HOST" 'docker load'
 
       - name: Deploy using Docker
         uses: appleboy/ssh-action@v1.0.3
@@ -90,10 +90,6 @@ jobs:
 
             mkdir -p $APP_DIR
             cd $APP_DIR
-
-            echo "Loading Docker image..."
-            docker load < app.tar.gz
-            rm app.tar.gz
 
             # ── 资产卷预检（必须在停旧容器之前）──
             # 主镜像自声明它需要哪一版资产（/app/assets.source_fingerprint）；

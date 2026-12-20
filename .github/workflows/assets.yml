@@ -123,65 +123,41 @@ jobs:
             echo "need=1" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Package assets image
-        if: steps.cgate.outputs.need == '1'
-        run: docker save rt-assets:latest | gzip -1 > assets.tar.gz && ls -lh assets.tar.gz
-
-      - name: Copy assets tarball to server
-        if: steps.cgate.outputs.need == '1'
-        uses: appleboy/scp-action@v0.1.7
-        with:
-          host: ${{ secrets.HOST }}
-          username: ${{ secrets.USERNAME }}
-          key: ${{ secrets.SSH_KEY }}
-          port: ${{ secrets.PORT || 22 }}
-          source: "assets.tar.gz"
-          target: "~/app/"
-          strip_components: 0
-          timeout: 20m
-
+      # 不用 appleboy/scp-action：大文件经它中转实测会挂起（nx-as 里 253MB 挂了 40min+）。
+      # 直接流式：docker save | gzip | ssh 'docker load' —— 不落中转 tar，服务器也省磁盘。
       - name: Install assets into server host volume
         if: steps.gate.outputs.need == '1'
-        uses: appleboy/ssh-action@v1.0.3
         env:
           SOURCE_FP: ${{ steps.fp.outputs.fingerprint }}
-          NEED_UPLOAD: ${{ steps.cgate.outputs.need }}
-        with:
-          host: ${{ secrets.HOST }}
-          username: ${{ secrets.USERNAME }}
-          key: ${{ secrets.SSH_KEY }}
-          port: ${{ secrets.PORT || 22 }}
-          envs: SOURCE_FP,NEED_UPLOAD
-          timeout: 30s
-          command_timeout: 20m
-          script: |
-            bash -c '
-            set -euo pipefail
-            NEED_UPLOAD="${NEED_UPLOAD:-0}"
-            SOURCE_FP="${SOURCE_FP:-}"
-            APP_DIR="$HOME/app"
-            cd "$APP_DIR"
+          NEED_UPLOAD: ${{ steps.cgate.outputs.need || '0' }}
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+          HOST: ${{ secrets.HOST }}
+          USERNAME: ${{ secrets.USERNAME }}
+          PORT: ${{ secrets.PORT || 22 }}
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$SSH_KEY" > /tmp/assets_key
+          chmod 600 /tmp/assets_key
+          SSH_OPTS=(-i /tmp/assets_key -p "$PORT" \
+            -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20)
 
-            if [ "$NEED_UPLOAD" = "1" ]; then
-              echo "Loading rt-assets image..."
-              docker load < assets.tar.gz
-              rm -f assets.tar.gz
-
-              echo "Materializing /assets -> $APP_DIR/data/assets ..."
-              mkdir -p "$APP_DIR/data/assets"
+          if [ "$NEED_UPLOAD" = "1" ]; then
+            echo "Streaming rt-assets image to server (docker save | gzip | ssh docker load) ..."
+            docker save rt-assets:latest | gzip -1 | ssh "${SSH_OPTS[@]}" "$USERNAME@$HOST" '
+              set -euo pipefail
+              docker load
               CID=$(docker create rt-assets:latest true)
-              docker cp "$CID:/assets/." "$APP_DIR/data/assets/"
+              mkdir -p "$HOME/app/data/assets"
+              docker cp "$CID:/assets/." "$HOME/app/data/assets/"
               docker rm "$CID" >/dev/null
               docker rmi rt-assets:latest >/dev/null 2>&1 || true
-            else
-              rm -f assets.tar.gz
-              echo "内容指纹一致 —— 资产内容未变，跳过物化"
-            fi
-
-            printf "%s\n" "$SOURCE_FP" > "$APP_DIR/data/assets/source.fingerprint"
-
-            echo "=== assets installed ==="
-            cat "$APP_DIR/data/assets/manifest.txt"
-            cat "$APP_DIR/data/assets/source.fingerprint"
-            du -sh "$APP_DIR/data/assets"
+              echo "materialized: $(du -sh "$HOME/app/data/assets" | cut -f1)"
             '
+          else
+            echo "内容指纹一致 —— 资产内容未变，跳过传输与物化"
+          fi
+
+          ssh "${SSH_OPTS[@]}" "$USERNAME@$HOST" \
+            "printf '%s\n' '$SOURCE_FP' > '\$HOME/app/data/assets/source.fingerprint'
+             echo '=== manifest ==='; cat '\$HOME/app/data/assets/manifest.txt'
+             echo '=== source fingerprint ==='; cat '\$HOME/app/data/assets/source.fingerprint'"
