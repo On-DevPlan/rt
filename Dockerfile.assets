@@ -1,0 +1,31 @@
+# syntax=docker/dockerfile:1
+# rt-assets：把 rt 运行时需要的「非代码资产」打成一个纯数据镜像（FROM scratch）。
+# 由 .github/workflows/assets.yml 构建并物化到宿主机 $APP_DIR/data/assets，
+# 主容器以 -v $APP_DIR/data/assets:/app/assets:ro 挂载，并通过 assets.env 注入 PATH/LD_LIBRARY_PATH：
+#   - Chromium 浏览器 + tesseract + ffmpeg + mihomo + 它们的系统共享库/字体/tessdata（/assets/sysroot）
+#   - doc_crop DocAligner ONNX ×3（/assets/models/docaligner）
+#   - ASR sherpa-onnx zipformer int8（/assets/models/sherpa-onnx-...）
+# 这样主镜像 Deploy workflow 里不再出现这些组件的任何下载，权重也不烤进主镜像。
+FROM python:3.12-slim-bookworm AS builder
+
+ENV DEBIAN_FRONTEND=noninteractive
+WORKDIR /tmp/backend
+
+# curl 用于下载 mihomo；其余系统依赖在 prepare_assets.sh 里装（会被打进 sysroot）
+RUN pip install --no-cache-dir uv \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends curl ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+# 用与主镜像相同的 backend（pyproject/uv.lock）安装 playwright 包（代码+driver），
+# 保证浏览器 revision 与运行期 playwright 包版本严格匹配。
+COPY backend/ /tmp/backend/
+RUN uv sync --no-dev --frozen
+
+COPY deploy/assets/ /tmp/assets-scripts/
+ARG MIHOMO_VERSION=v1.19.32
+RUN MIHOMO_VERSION="${MIHOMO_VERSION}" bash /tmp/assets-scripts/prepare_assets.sh
+
+# 纯数据镜像：只保留 /assets 目录
+FROM scratch
+COPY --from=builder /assets /assets

@@ -1,0 +1,115 @@
+name: Assets
+
+# 构建 rt-assets 纯数据镜像并物化到服务器宿主机卷 $APP_DIR/data/assets：
+#   - Chromium 浏览器（Playwright）+ tesseract + ffmpeg + mihomo 及其系统共享库/字体/tessdata
+#   - doc_crop DocAligner 权重 + ASR sherpa-onnx 模型
+# 这些下载只发生在本 workflow；主容器 Deploy workflow 不再下载它们，只挂载该卷。
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - "Dockerfile.assets"
+      - "deploy/assets/**"
+      - "backend/uv.lock"
+      - "backend/pyproject.toml"
+
+concurrency:
+  group: assets-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  assets:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Build assets image
+        run: docker build -f Dockerfile.assets -t rt-assets:latest .
+
+      - name: Smoke test assets on clean base image
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/rt-assets-smoke && mkdir -p /tmp/rt-assets-smoke
+          CID=$(docker create rt-assets:latest)
+          docker cp "$CID:/assets/." /tmp/rt-assets-smoke/
+          docker rm "$CID" >/dev/null
+          set -a; . /tmp/rt-assets-smoke/assets.env; set +a
+          test -f /tmp/rt-assets-smoke/manifest.txt
+          cat /tmp/rt-assets-smoke/manifest.txt
+          docker run --rm --entrypoint bash \
+            -v /tmp/rt-assets-smoke:/app/assets:ro \
+            -v /tmp/rt-assets-smoke/sysroot/usr/share/fonts:/usr/local/share/fonts:ro \
+            -e PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:${RT_ASSETS_PATH}" \
+            -e LD_LIBRARY_PATH="${RT_ASSETS_LD_LIBRARY_PATH}" \
+            -e TESSDATA_PREFIX="${RT_ASSETS_TESSDATA_PREFIX}" \
+            -e PLAYWRIGHT_BROWSERS_PATH="/app/assets/ms-playwright" \
+            python:3.12-slim-bookworm -c '
+              set -e
+              echo "--- tesseract"
+              tesseract --version | head -2
+              tesseract --list-langs | grep -qx osd
+              echo "--- ffmpeg"
+              ffmpeg -version | head -1
+              echo "--- mihomo"
+              /app/assets/bin/mihomo -v
+              echo "--- chromium headless shell"
+              CHROME=$(find /app/assets/ms-playwright -type f -name chrome-headless-shell | head -1)
+              echo "chrome=$CHROME"
+              test -n "$CHROME"
+              "$CHROME" --version
+              timeout 30 "$CHROME" --no-sandbox --headless --disable-gpu --dump-dom "data:text/html,<h1>ok</h1>" | grep -q ok
+              echo "--- weights"
+              ls -la /app/assets/models/docaligner
+              ls -la /app/assets/models/sherpa-onnx-streaming-zipformer-bilingual-zh-en-2023-02-20
+              echo "SMOKE OK"
+            '
+
+      - name: Package assets image
+        run: docker save rt-assets:latest | gzip -1 > assets.tar.gz && ls -lh assets.tar.gz
+
+      - name: Copy assets tarball to server
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.HOST }}
+          username: ${{ secrets.USERNAME }}
+          key: ${{ secrets.SSH_KEY }}
+          port: ${{ secrets.PORT || 22 }}
+          source: "assets.tar.gz"
+          target: "~/app/"
+          strip_components: 0
+          timeout: 20m
+
+      - name: Install assets into server host volume
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.HOST }}
+          username: ${{ secrets.USERNAME }}
+          key: ${{ secrets.SSH_KEY }}
+          port: ${{ secrets.PORT || 22 }}
+          timeout: 30s
+          command_timeout: 20m
+          script: |
+            bash -c '
+            set -euo pipefail
+            APP_DIR="$HOME/app"
+            cd "$APP_DIR"
+
+            echo "Loading rt-assets image..."
+            docker load < assets.tar.gz
+            rm -f assets.tar.gz
+
+            echo "Materializing /assets -> $APP_DIR/data/assets ..."
+            mkdir -p "$APP_DIR/data/assets"
+            CID=$(docker create rt-assets:latest)
+            docker cp "$CID:/assets/." "$APP_DIR/data/assets/"
+            docker rm "$CID" >/dev/null
+            docker rmi rt-assets:latest >/dev/null 2>&1 || true
+
+            echo "=== assets installed ==="
+            cat "$APP_DIR/data/assets/manifest.txt"
+            cat "$APP_DIR/data/assets/assets.env"
+            du -sh "$APP_DIR/data/assets"
+            ls -la "$APP_DIR/data/assets"
+            '
