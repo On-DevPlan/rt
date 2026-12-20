@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1
 # rt-assets：把 rt 运行期要用的「冷加载资产」打成一个纯数据镜像（FROM scratch）。
 #
 # 资产内容（全部在**构建期**下载并校验，运行期零下载、零网络）：
