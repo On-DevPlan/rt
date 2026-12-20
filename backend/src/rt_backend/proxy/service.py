@@ -286,11 +286,13 @@ class ProxyService:
     @staticmethod
     async def _probe_ip(client: Optional[httpx.AsyncClient]) -> Optional[str]:
         """经指定 client 探测出口 IP；client=None 走一次性直连。失败返回 None 不抛。"""
-        if client is None:
-            async with httpx.AsyncClient(trust_env=False, timeout=_IP_PROBE_TIMEOUT) as c:
-                client = c
         try:
-            resp = await client.get(_IP_PROBE_URL)
+            if client is None:
+                # 一次性直连 client 必须在 with 块内用，退出 with 就被关掉了
+                async with httpx.AsyncClient(trust_env=False, timeout=_IP_PROBE_TIMEOUT) as c:
+                    resp = await c.get(_IP_PROBE_URL)
+            else:
+                resp = await client.get(_IP_PROBE_URL)
             resp.raise_for_status()
             return str(resp.json().get("ip")) or None
         except (httpx.HTTPError, ValueError):
