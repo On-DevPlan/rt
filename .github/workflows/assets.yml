@@ -144,17 +144,19 @@ jobs:
         env:
           SOURCE_FP: ${{ steps.fp.outputs.fingerprint }}
           NEED_UPLOAD: ${{ steps.cgate.outputs.need }}
-        envs: SOURCE_FP,NEED_UPLOAD
         with:
           host: ${{ secrets.HOST }}
           username: ${{ secrets.USERNAME }}
           key: ${{ secrets.SSH_KEY }}
           port: ${{ secrets.PORT || 22 }}
+          envs: SOURCE_FP,NEED_UPLOAD
           timeout: 30s
           command_timeout: 20m
           script: |
             bash -c '
             set -euo pipefail
+            NEED_UPLOAD="${NEED_UPLOAD:-0}"
+            SOURCE_FP="${SOURCE_FP:-}"
             APP_DIR="$HOME/app"
             cd "$APP_DIR"
 
