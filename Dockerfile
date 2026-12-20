@@ -20,6 +20,7 @@ COPY backend/ /app/backend/
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     nginx supervisor ca-certificates curl libatomic1 ffmpeg \
+    tesseract-ocr tesseract-ocr-osd \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /var/log /var/run \
     && rm -f /etc/nginx/sites-enabled/default /etc/nginx/sites-available/default 2>/dev/null || true
@@ -45,6 +46,9 @@ COPY --from=frontend /app/dist /usr/share/nginx/html
 WORKDIR /app/backend
 ENV PYTHONPATH=/app/backend/src
 RUN uv sync --no-dev --frozen
+
+# DocAligner ONNX 权重（~101MB）不进 git、也不烤进镜像：deploy.yml 把宿主机 $APP_DIR/data/docaligner
+# 挂载到 /app/models/docaligner，服务启动预热 / 首次请求时自动下载并校验 SHA-256，跨镜像复用不重复下载。
 
 # Chromium for Playwright. --with-deps pulls in the runtime shared libs
 # (libnss3, libatk, libxcomposite, etc.) the headless shell needs.

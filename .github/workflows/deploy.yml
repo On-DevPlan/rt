@@ -77,14 +77,18 @@ jobs:
 
             echo "Starting new container..."
             mkdir -p $APP_DIR/data
+            # doc_crop 模型权重（~101MB）：宿主机卷缓存，跨镜像/跨版本复用，不烤进镜像也不每次构建重复下载
+            mkdir -p $APP_DIR/data/docaligner
             docker run -d \
               --name $CONTAINER_NAME \
               --restart unless-stopped \
               -p $PORT:80 \
               -v $APP_DIR/data:/data \
+              -v $APP_DIR/data/docaligner:/app/models/docaligner \
               -e NODE_ENV=production \
               -e PROXY_DATA_DIR=/data \
               -e TTS_CACHE_DB_PATH=/data/tts_cache.db \
+              -e DOC_CROP_MODEL_DIR=/app/models/docaligner \
               -e SICAU_V2_GLM_API_KEY=${{ secrets.SICAU_V2_GLM_API_KEY }} \
               $IMAGE_NAME:latest
 
@@ -112,6 +116,8 @@ jobs:
                 echo "Backend check passed!"
                 echo "Checking mihomo sidecar (non-fatal)..."
                 docker exec $CONTAINER_NAME curl -sf http://127.0.0.1:9090/version || echo "WARN: mihomo not responding yet (check GET /api/proxy/status)"
+                echo "Checking doc_crop models (non-fatal, 首次部署后台下载权重可能需要几分钟)..."
+                docker exec $CONTAINER_NAME curl -sf http://127.0.0.1:8080/api/doc-crop/health || echo "WARN: doc_crop not ready yet (check GET /api/doc-crop/health)"
                 echo "Deployment successful!"
                 echo "Application is running at: http://your-server-ip:$PORT"
                 exit 0

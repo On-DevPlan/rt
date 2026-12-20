@@ -187,7 +187,6 @@ class DocCropService:
     def process(self, data: bytes, *, page: str = "auto", dpi: int = 300,
                 deskew: bool = True, enhance: bool = True, rotate: str = "auto") -> RectifyResult:
         """上传字节 → 检测/拉正/增强。全程内存处理，不落盘。"""
-        """上传字节 → 检测/拉正/增强。全程内存处理，不落盘。"""
         if not data:
             raise InvalidImageError("空文件")
         if len(data) > self.max_upload_bytes:

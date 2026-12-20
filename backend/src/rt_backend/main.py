@@ -2,6 +2,7 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
 import tempfile
+import threading
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -10,6 +11,7 @@ from .asr.engine import build_engine
 from .core.config import get_settings
 from .core.http import HttpClientHolder
 from .core.logging import configure_logging, request_id_middleware
+from .doc_crop.service import DocCropService
 from .island_cut.store import IslandJobStore
 from .island_cut.video_apng.store import IslandVideoApngJobStore
 from .island_cut.video_island.store import IslandVideoJobStore
@@ -66,6 +68,17 @@ async def lifespan(app: FastAPI):
     app.state.island_store = IslandJobStore(
         root=island_root, ttl_sec=settings.island_cut_ttl_min * 60
     )
+
+    # Doc crop（证件/文档主体裁剪）：无状态不存储；模型懒加载，后台线程预热（缺权重时自动下载并校验）
+    doc_crop_models = tuple(m.strip() for m in settings.doc_crop_models.split(",") if m.strip())
+    app.state.doc_crop = DocCropService(
+        settings.doc_crop_model_dir,
+        doc_crop_models,
+        threads=settings.doc_crop_threads,
+        auto_download=settings.doc_crop_auto_download,
+        max_upload_bytes=settings.doc_crop_max_upload_mb * 1024 * 1024,
+    )
+    threading.Thread(target=app.state.doc_crop.warmup, name="doc-crop-warmup", daemon=True).start()
 
     try:
         yield
@@ -250,6 +263,13 @@ def create_app() -> FastAPI:
         return getattr(request.app.state, "asr_engine", None)
 
     app.include_router(_build_asr(_asr_engine_dep, settings))
+
+    from .doc_crop.router import build_router as _build_doc_crop
+
+    def _doc_crop_dep(request: _Req) -> DocCropService:
+        return request.app.state.doc_crop
+
+    app.include_router(_build_doc_crop(_doc_crop_dep))
 
     return app
 

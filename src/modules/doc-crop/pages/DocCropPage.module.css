@@ -1,0 +1,367 @@
+.layout {
+  display: grid;
+  grid-template-columns: minmax(300px, 400px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 980px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* --- 上传区 --- */
+.dropzone {
+  border: 2px dashed var(--line);
+  border-radius: 16px;
+  padding: 16px;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.dropzone:hover,
+.dropzoneActive {
+  border-color: var(--accent-strong);
+  background: var(--accent-soft);
+}
+
+.dropHint {
+  margin: 28px 0;
+  color: var(--muted);
+  line-height: 1.9;
+}
+
+.dropHint span {
+  font-size: 12px;
+}
+
+.preview {
+  display: block;
+  max-width: 100%;
+  max-height: 240px;
+  margin: 0 auto;
+  border-radius: 8px;
+}
+
+.fileMeta {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 10px 2px 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* --- 参数区 --- */
+.sectionTitle {
+  margin-top: 18px !important;
+}
+
+.optionList {
+  display: grid;
+  gap: 14px;
+  margin-top: 12px;
+}
+
+.optionBlock {
+  display: grid;
+  gap: 8px;
+}
+
+.optionLabel {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.chip {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: transparent;
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--muted);
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.chipActive {
+  background: var(--accent-soft);
+  border-color: var(--accent-strong);
+  color: var(--accent-strong);
+  font-weight: 600;
+}
+
+.hint {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.switchRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.switch input {
+  accent-color: var(--accent-strong);
+}
+
+/* --- 操作区 --- */
+.actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.primaryBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 11px 18px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--accent-strong);
+  color: #fff;
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.primaryBtn:hover {
+  text-decoration: none;
+  filter: brightness(1.06);
+}
+
+.primaryBtn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ghostBtn {
+  display: inline-flex;
+  align-items: center;
+  padding: 11px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.ghostBtn:hover {
+  text-decoration: none;
+  color: var(--accent-strong);
+  border-color: var(--accent-strong);
+}
+
+.errorBox {
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(200, 60, 50, 0.1);
+  color: #b3402f;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.noticeBox {
+  margin-top: 10px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(196, 138, 0, 0.12);
+  color: #7a5200;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.privacyNote {
+  margin-top: 12px;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.7;
+}
+
+/* --- 结果区 --- */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.badgeOk {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.badgeWarn {
+  background: rgba(196, 138, 0, 0.14);
+  color: #8a5a00;
+}
+
+.badgeFail {
+  background: rgba(200, 60, 50, 0.12);
+  color: #b3402f;
+}
+
+.meta {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.spring {
+  flex: 1;
+}
+
+.staleNote {
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.warningList {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.warningItem {
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(196, 138, 0, 0.12);
+  color: #7a5200;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.viewTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 14px;
+}
+
+.viewTab {
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: transparent;
+  font-size: 13px;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.viewTabActive {
+  background: var(--accent-soft);
+  border-color: var(--accent-strong);
+  color: var(--accent-strong);
+  font-weight: 600;
+}
+
+.stage {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: rgba(127, 127, 127, 0.08);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 220px;
+}
+
+.stageImg {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  border-radius: 8px;
+  box-shadow: 0 6px 24px rgba(31, 26, 22, 0.16);
+}
+
+.statsGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.statCard {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--panel-strong);
+}
+
+.statLabel {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.statValue {
+  margin-top: 4px;
+  font-size: 15px;
+  font-weight: 600;
+  word-break: break-all;
+}
+
+.details {
+  margin-top: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: var(--panel-strong);
+}
+
+.details summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.detailGrid {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.cornerRow {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-family: var(--font-mono);
+}

@@ -64,6 +64,16 @@ class Settings(BaseSettings):
     # 由 .tool/reversing-gen/gen.mjs 生成。改盐必须重跑生成器。
     reversing_pow_bits: int = 20
 
+    # --- Doc crop（证件/文档主体裁剪：DocAligner ONNX + OpenCV，无状态不存储）---
+    # 模型目录：权重（~101MB）不进 git、也不烤进镜像——deploy.yml 把宿主机卷
+    # $APP_DIR/data/docaligner 挂到 /app/models/docaligner，跨镜像复用；本地开发用
+    # DOC_CROP_MODEL_DIR 指到自己的权重目录。缺权重时启动预热 / 首次请求会自动下载并校验 SHA-256。
+    doc_crop_model_dir: str = "/app/models/docaligner"
+    doc_crop_models: str = "fastvit_sa24,lcnet100,fastvit_t8"  # 逗号分隔的 DocAligner 变体
+    doc_crop_auto_download: bool = True  # 权重缺失时：启动预热 / 首次请求自动从 docsaid.org 下载并校验 SHA-256
+    doc_crop_max_upload_mb: int = 25  # 上传上限（nginx client_max_body_size=50m 留余量给 multipart 开销）
+    doc_crop_threads: int = 0  # onnxruntime intra-op 线程数，0=自动
+
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
