@@ -1,11 +1,20 @@
+# 构建上下文是仓库根（monorepo）。这里排除的东西对 deploy/Dockerfile 与
+# deploy/Dockerfile.assets 同时生效。
+
+# 前端产物 / 依赖（Dockerfile 前端阶段自己会 pnpm install + vite build）
 node_modules
+**/node_modules
 dist
+**/dist
+
+# 文档与 CI 元数据，镜像里用不到
 .git
 .github
 README.md
+docs
 
 # 本机 agent 工作区：.claude/repo 下是十几个 clone 的参考仓库（几百 MB），
-# .tool/ 是脚本产物。都不该进构建上下文（Dockerfile 里是 COPY . .）。
+# .tool/ 是脚本产物。
 .claude
 .tool
 

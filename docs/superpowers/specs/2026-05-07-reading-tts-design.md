@@ -2,7 +2,7 @@
 
 ## 概述
 
-为 src/modules/reading 添加 edge_tts 单词级精确定位功能，部署在 Docker 单一容器内。
+为 frontend/src/modules/reading 添加 edge_tts 单词级精确定位功能，部署在 Docker 单一容器内。
 
 ## 架构
 

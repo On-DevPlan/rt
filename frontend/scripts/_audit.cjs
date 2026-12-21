@@ -1,7 +1,8 @@
 const fs = require('fs');
 const path = require('path');
 
-const dir = '../public/algos';
+// monorepo：public/algos 在 frontend/ 下。脚本从任意目录跑都能定位（原先必须 cd scripts）
+const dir = path.join(__dirname, '..', 'public', 'algos');
 const files = fs.readdirSync(dir).filter(f => f.endsWith('.toml')).sort();
 let total = 0, errors = 0;
 const errs = [];

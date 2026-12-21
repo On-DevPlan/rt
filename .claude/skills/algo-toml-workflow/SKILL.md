@@ -13,11 +13,11 @@ description: 当需要为算法可视化扩展新 TOML 文件时触发，包括�
 
 ### Step 1: 创建参考文件
 
-从 `scripts/all-algorithms.json` 确认题目是否在清单中。
+从 `frontend/scripts/all-algorithms.json` 确认题目是否在清单中。
 
 ### Step 2: 编写 TOML 文件
 
-在 `public/algos/` 目录下创建 `<slug>.toml`，参考 spec：
+在 `frontend/public/algos/` 目录下创建 `<slug>.toml`，参考 spec：
 
 **必填字段：**
 ```toml
@@ -59,7 +59,7 @@ visualizationType = "intro|code-only|map-create|array-iteration|map-add|map-foun
 ### Step 3: 解析验证
 
 ```bash
-python3 scripts/parse_algo.py
+python3 frontend/scripts/parse_algo.py
 ```
 
 - 成功输出：`+ algorithm\data\<slug>.json`
@@ -69,7 +69,7 @@ python3 scripts/parse_algo.py
 ### Step 4: 审计检查
 
 ```bash
-node scripts/_audit.cjs
+node frontend/scripts/_audit.cjs
 ```
 
 检查项：
@@ -80,22 +80,22 @@ node scripts/_audit.cjs
 
 ### Step 5: 更新 index.json
 
-`parse_algo.py` 会自动追加到 `src/modules/algorithm/data/index.json`。
+`parse_algo.py` 会自动追加到 `frontend/src/modules/algorithm/data/index.json`。
 
 ### Step 6: 更新分组索引（如需）
 
-若新题目属于新分类或现有分类，编辑 `src/modules/algorithm/data/grouped-index.json`。
+若新题目属于新分类或现有分类，编辑 `frontend/src/modules/algorithm/data/grouped-index.json`。
 
 ## 核心文件位置
 
 | 文件 | 作用 |
 |------|------|
-| `public/algos/*.toml` | 源数据 |
-| `src/modules/algorithm/data/*.json` | 解析产物 |
-| `src/modules/algorithm/data/index.json` | 算法索引 |
-| `src/modules/algorithm/data/grouped-index.json` | 分组索引 |
-| `scripts/parse_algo.py` | TOML → JSON 解析 |
-| `scripts/_audit.cjs` | 规范审计 |
+| `frontend/public/algos/*.toml` | 源数据 |
+| `frontend/src/modules/algorithm/data/*.json` | 解析产物 |
+| `frontend/src/modules/algorithm/data/index.json` | 算法索引 |
+| `frontend/src/modules/algorithm/data/grouped-index.json` | 分组索引 |
+| `frontend/scripts/parse_algo.py` | TOML → JSON 解析 |
+| `frontend/scripts/_audit.cjs` | 规范审计 |
 | `docs/algo-toml-spec.md` | TOML 规范文档 |
 
 ## 错误案例

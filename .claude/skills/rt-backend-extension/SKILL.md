@@ -1,11 +1,15 @@
 ---
 name: rt-backend-extension
-description: 当用户要在 rt 项目中扩展 FastAPI 后端（加新功能模块、新接口、共享资源、新配置项）、修改 Nginx 配置（反代、CORS、HTTPS、WebSocket、限流），或调用 B 站相关 API（历史记录、tag 统计、收藏夹、登录态）时触发此 skill。仅适用于 D:\code\js\proj\rt 的 rt_backend + Docker + nginx 架构。
+description: 当用户要在 rt 项目中扩展 FastAPI 后端（加新功能模块、新接口、共享资源、新配置项）、修改 Nginx 配置（反代、CORS、HTTPS、WebSocket、限流），或调用 B 站相关 API（历史记录、tag 统计、收藏夹、登录态）时触发此 skill。仅适用于 rt 项目的 rt_backend + Docker + nginx 架构（monorepo：backend/ + frontend/ + deploy/）。
 ---
 
 # rt 后端扩展 + Nginx 使用指南
 
-适用项目：`D:\code\js\proj\rt`（FastAPI + React + Docker + nginx 单容器部署）
+适用项目：rt（monorepo）—— `backend/`（FastAPI）+ `frontend/`（React/Vite）+ `deploy/`
+（`Dockerfile` / `Dockerfile.assets` / `nginx.conf` / `supervisord.conf` / `assets/`），单容器部署。
+
+> 仓库根只有 `backend/` `frontend/` `deploy/` `docs/` 四个业务目录；镜像与运行期配置
+> 全部在 `deploy/` 下，构建上下文始终是**仓库根**（`docker build -f deploy/Dockerfile .`）。
 
 ---
 
@@ -120,9 +124,9 @@ MY_FEATURE_API_KEY=xxx
 nginx 跑在前台由容器本身监管，supervisord 只管 backend 一个进程。
 所以 `supervisord.conf` 里**没有** `[program:nginx]`。
 
-### 1. nginx.conf 关键配置
+### 1. deploy/nginx.conf 关键配置
 
-容器内路径：`/etc/nginx/nginx.conf`
+仓库路径：`deploy/nginx.conf` → 容器内路径：`/etc/nginx/nginx.conf`
 
 ```nginx
 events {
@@ -175,8 +179,9 @@ http {
 两种行为差别很大——历史上 `/tts` 就是这么踩的，详见
 [[docker-python-deploy-pitfalls]]。
 
-### 2. supervisord.conf 关键配置
+### 2. deploy/supervisord.conf 关键配置
 
+仓库路径：`deploy/supervisord.conf` → 容器内 `/etc/supervisord.conf`。
 只有 backend 一个 program（nginx 不在这里，见上面的进程管理说明）。
 
 ```ini
@@ -216,7 +221,7 @@ host 是 `0.0.0.0` 而不是 `127.0.0.1`。
 ### 4. 本地调试
 
 ```bash
-# 单独跑后端（不走 nginx）。端口必须与 vite.config.js 的 proxy target 一致
+# 单独跑后端（不走 nginx）。端口必须与 frontend/vite.config.js 的 proxy target 一致
 cd backend
 uv run uvicorn rt_backend.main:app --reload --port 8080
 
@@ -224,7 +229,7 @@ uv run uvicorn rt_backend.main:app --reload --port 8080
 pnpm dev:all
 
 # 单独测 nginx
-docker run -p 80:80 -v $(pwd)/nginx.conf:/etc/nginx/nginx.conf:ro nginx:alpine
+docker run -p 80:80 -v $(pwd)/deploy/nginx.conf:/etc/nginx/nginx.conf:ro nginx:alpine
 ```
 
 ### 5. 容器内日志
@@ -295,7 +300,7 @@ docker exec -it rt_app tail -f /var/log/backend.err.log
 | SKILL.md 膨胀到 300+ 行不拆 ref | 主文档臃肿，触发时加载慢 | 按 key_board_3 拆到 `references/<topic>.md`，主文档留锚点 + 索引表 |
 | 拆出 ref 但不写加载引导 | ref 文档成为孤儿，模型不知道何时读 | 末尾加 ref 索引表，标注"何时读这个 ref" |
 | 文档里的示例配置凭记忆写 | 与本仓库真实配置漂移，照着抄就错 | 写配置片段前**先 Read 真实文件**，端口/路径/进程管理都要对齐 |
-| 改了 `app_port` 不同步全仓 | 前后端端口不一致，本地联调直接连不上 | 端口散落在 `config.py` / `.env.example` / `vite.config.js` / `nginx.conf` / `supervisord.conf` / `package.json` 六处，改一处要全 grep |
+| 改了 `app_port` 不同步全仓 | 前后端端口不一致，本地联调直接连不上 | 端口散落在 `config.py` / `.env.example` / `frontend/vite.config.js` / `deploy/nginx.conf` / `deploy/supervisord.conf` / `frontend/package.json` 六处，改一处要全 grep |
 
 ---
 
@@ -327,16 +332,16 @@ docker exec -it rt_app tail -f /var/log/backend.err.log
 - 路由：`POST /api/island-cut/jobs`（multipart 上传 + params JSON 表单字段）/ `GET .../pieces/{filename}` / `GET .../full.png` / `GET .../zip` / `DELETE .../jobs/{id}`
 - 依赖：numpy / pillow / scipy / python-multipart；`IslandJobStore` 在 lifespan 挂到 `app.state`（系统临时目录 + TTL 惰性清扫，`island_cut_ttl_min` 配置）
 - 参考点：CPU 密集任务用**同步 def 端点**（FastAPI 自动进线程池）；依赖 provider 的 `request` 参数必须标 `Request` 类型注解，否则 FastAPI 误判为 query 参数报 422；上传大小与 nginx `client_max_body_size 50m` 对齐
-- 前端：`src/modules/island-cut/`（`/island-cut/studio`）
+- 前端：`frontend/src/modules/island-cut/`（`/island-cut/studio`）
 
 ### 5. `reversing/` — F12 逆向挑战（无状态）
 
 - 路由（前缀 `/api/reversing/v1`）：`GET /challenge`、`POST /handshake`、`POST /attest`、`POST /notarize`、`POST /terminal`、蜜罐 `ANY /admin/*`（恒 403 + 假 trace_id）
 - 依赖：**零共享资源**——不挂 `app.state`、不建 store、不落盘。`build_router(settings)` 只需要 `reversing_pow_bits`
-- 参考点：这是**唯一走自定义错误 envelope 的模块**（`{code, msg, trace_id}`，`trace_id` 优先取 `core/logging.get_request_id()`，中间件缺席时退化成随机 hex）；`crypto.py` 是纯函数无 IO，与前端 `public/reversing/js/hb-crypto.js` 逐字节对齐
+- 参考点：这是**唯一走自定义错误 envelope 的模块**（`{code, msg, trace_id}`，`trace_id` 优先取 `core/logging.get_request_id()`，中间件缺席时退化成随机 hex）；`crypto.py` 是纯函数无 IO，与前端 `frontend/public/reversing/js/hb-crypto.js` 逐字节对齐
 - 常量在 `data/shards.json`（含主盐）+ `data/final.blob`（答案密文），由 `.tool/reversing-gen/gen.mjs` 生成
 - 契约文档：`docs/reversing-protocol.md`
-- 前端：`src/modules/reversing/`（`/reversing`）；谜题本体在 `public/reversing/js/`，**不进打包器**
+- 前端：`frontend/src/modules/reversing/`（`/reversing`）；谜题本体在 `frontend/public/reversing/js/`，**不进打包器**
 
 ### 6. 鉴权模式
 

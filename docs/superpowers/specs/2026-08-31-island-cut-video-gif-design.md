@@ -186,7 +186,7 @@ app.include_router(_build_video_island(lambda r: r.app.state.video_store))
 ### 8.1 新结构
 
 ```
-src/modules/island-cut/
+frontend/src/modules/island-cut/
 ├── module.meta.js          # 不动（仅一个页面 /island-cut/studio）
 ├── pages/IslandCutPage.jsx # 改写：包 NavBar + tabs 状态机
 ├── schemes.js              # 新：ISLAND_CUT_TABS 配置表
@@ -297,5 +297,5 @@ return
 
 - 参考脚本：`D:\code\a_py\proj\bigpy\1000-support-cmd\file_process\img\gif\largest_island_gif.py`
 - 现实现：`backend/src/rt_backend/island_cut/{service.py,router.py,store.py,schemas.py}`
-- manifest：`src/modules/island-cut/module.meta.js`
+- manifest：`frontend/src/modules/island-cut/module.meta.js`
 - 关联设计：`.claude\repo\_self\island-cut\intent\ai-matting-ladder-2026-08-31-v2-design.md`（独立路线，本设计不与其耦合）

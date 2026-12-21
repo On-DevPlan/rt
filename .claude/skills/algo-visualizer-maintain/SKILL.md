@@ -12,19 +12,19 @@ description: LeetCode 算法可视化模块维护文档 — TOML→Python→Reac
 ## 数据链路
 
 ```
-public/algos/<algo-id>.toml
+frontend/public/algos/<algo-id>.toml
        │
        ▼
-scripts/parse_algo.py          ← Python (tomllib + pygments)
+frontend/scripts/parse_algo.py          ← Python (tomllib + pygments)
        │ 读取 TOML
        │ 用 Pygments 语法着色每行代码 → codeHtml[]
        │ 输出 JSON + 生成 index.json
        ▼
-src/modules/algorithm/data/<algo-id>.json
-src/modules/algorithm/data/index.json    ← 算法索引（静态导入）
+frontend/src/modules/algorithm/data/<algo-id>.json
+frontend/src/modules/algorithm/data/index.json    ← 算法索引（静态导入）
        │
        ▼ (动态加载 via import.meta.glob)
-src/modules/algorithm/pages/AlgoVisualizerPage.jsx
+frontend/src/modules/algorithm/pages/AlgoVisualizerPage.jsx
        │
        ├── 算法选择器（顶栏 dropdown）
        │   ├── 读取 index.json 列出所有算法
@@ -45,7 +45,7 @@ Dockerfile → nginx → 浏览器
 ## 模块结构
 
 ```
-src/modules/algorithm/
+frontend/src/modules/algorithm/
 ├── module.meta.js                          # 模块注册（路由 /algo/visualizer）
 ├── data/
 │   ├── index.json                          # 算法索引（自动生成，静态导入）
@@ -56,7 +56,7 @@ src/modules/algorithm/
 ├── pages/
 │   ├── AlgoVisualizerPage.jsx              # 主页面
 │   └── AlgoVisualizerPage.module.css       # 样式（深色霓虹主题）
-public/algos/
+frontend/public/algos/
 │   ├── two-sum.toml                        # 算法定义源文件
 │   ├── merge-sorted-array.toml
 │   └── ...                                 # 直接添加即可
@@ -68,7 +68,7 @@ scripts/
 
 **三步完成，无需改前端代码：**
 
-1. 在 `public/algos/` 下创建 `<algo-id>.toml`
+1. 在 `frontend/public/algos/` 下创建 `<algo-id>.toml`
 2. 运行 `pnpm parse:algos`（自动生成 JSON + 更新 index.json）
 3. 运行 `pnpm run build`（Vite 自动察觉新 JSON 文件）
 
@@ -76,7 +76,7 @@ scripts/
 
 ### 1. 创建 TOML
 
-在 `public/algos/` 下创建 `<algo-id>.toml`，格式见 [`docs/algo-toml-spec.md`](../../../docs/algo-toml-spec.md)：
+在 `frontend/public/algos/` 下创建 `<algo-id>.toml`，格式见 [`docs/algo-toml-spec.md`](../../../docs/algo-toml-spec.md)：
 
 ```toml
 [algorithm]
@@ -261,7 +261,7 @@ push → pnpm build → docker build → SCP to server → docker run
 
 | 文件 | 行数 | 职责 |
 |------|------|------|
-| `scripts/parse_algo.py` | 249 | TOML 解析 + Pygments 着色 |
+| `frontend/scripts/parse_algo.py` | 249 | TOML 解析 + Pygments 着色 |
 | `AlgoVisualizerPage.jsx` | 699 | 完整前端逻辑 |
 | `AlgoVisualizerPage.module.css` | ~350 | 所有样式 |
 | `two-sum.toml` | ~120 | 算法数据定义 |

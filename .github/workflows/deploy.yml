@@ -14,17 +14,17 @@ on:
   push:
     branches: [ main, deploy ]
     paths:
-      - "src/**"
-      - "public/**"
+      # monorepo：前端在 frontend/（含 index.html / vite.config.js / package.json /
+      # pnpm-lock.yaml / public/ / scripts/），后端在 backend/，镜像与运行期配置在 deploy/
+      - "frontend/**"
       - "backend/**"
       - "deploy/Dockerfile"
       - "deploy/nginx.conf"
       - "deploy/supervisord.conf"
-      - "package.json"
-      - "pnpm-lock.yaml"
-      - "index.html"
-      - "vite.config.js"
       - ".github/workflows/deploy.yml"
+      # ⚠️ 故意不包含 deploy/assets/** 与 deploy/Dockerfile.assets：
+      #    资产镜像只由 Assets workflow 手动触发。改了资产配方会改源指纹，
+      #    若这里也触发 Deploy，它会在预检处失败（提示先跑 Assets）。
   workflow_dispatch:
 
 concurrency:

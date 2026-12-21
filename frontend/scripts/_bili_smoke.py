@@ -3,7 +3,7 @@
 Usage:
   set BILI_SESSDATA=xxx
   set BILI_EXTRA_COOKIES=buvid3=...; bili_jct=...
-  python scripts/_bili_smoke.py
+  python frontend/scripts/_bili_smoke.py
 
 Or hard-code the variables below (NOT recommended; the file is git-tracked).
 """
@@ -12,7 +12,8 @@ import os
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend" / "src"))
+# monorepo：脚本在 frontend/scripts/，后端在仓库根的 backend/
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backend" / "src"))
 
 from rt_backend.bilibili_history.service import fetch_recent_history  # noqa: E402
 from rt_backend.core.http import HttpClientHolder  # noqa: E402

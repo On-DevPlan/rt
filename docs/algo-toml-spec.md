@@ -83,18 +83,18 @@ keyInsight = "一句话核心启发"
 数据链路：`TOML → Python/Pygments → JSON → React`，TOML 是唯一数据源。
 
 ```
-public/algos/<algo-id>.toml    ← AI 在这里工作
+frontend/public/algos/<algo-id>.toml    ← AI 在这里工作
        │
        ▼ (pnpm parse:algos)
-scripts/parse_algo.py          ← 自动解析、着色、校验
+frontend/scripts/parse_algo.py          ← 自动解析、着色、校验
        │
        ▼
-src/modules/algorithm/data/    ← 生成的 JSON，前端自动发现
+frontend/src/modules/algorithm/data/    ← 生成的 JSON，前端自动发现
 ```
 
 **添加新算法的步骤**（无需改前端代码）：
 
-1. 在 `public/algos/` 下创建 `<algo-id>.toml`
+1. 在 `frontend/public/algos/` 下创建 `<algo-id>.toml`
 2. 运行 `pnpm parse:algos`
 3. 运行 `pnpm run build`
 

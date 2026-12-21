@@ -7,9 +7,9 @@ Reads .toml algorithm definitions from public/algos/ and outputs
 JSON files consumable by the AlgoVisualizer frontend.
 
 Usage:
-    python scripts/parse_algo.py                    # parse all .toml files
-    python scripts/parse_algo.py two-sum            # parse specific algorithm
-    python scripts/parse_algo.py --watch            # watch mode (requires watchdog)
+    python frontend/scripts/parse_algo.py                    # parse all .toml files
+    python frontend/scripts/parse_algo.py two-sum            # parse specific algorithm
+    python frontend/scripts/parse_algo.py --watch            # watch mode (requires watchdog)
 """
 
 import json

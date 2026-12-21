@@ -14,7 +14,7 @@ RT is a **demo base platform**: each page is an independent fullscreen demo, aut
 Modules are discovered via `module.meta.js` manifests (eager glob). Page/widget code stays lazy — split into chunks, loaded on first visit, preloaded on card/link hover.
 
 ```
-src/modules/<module-id>/
+frontend/src/modules/<module-id>/
   module.meta.js      # Registry manifest (eager-loaded, keep it light)
   pages/              # Route-level fullscreen demos
     SomePage.jsx      # ONLY *Page.jsx files are discoverable entries
@@ -25,7 +25,7 @@ src/modules/<module-id>/
 
 ## Discovery Contract (src/framework/discovery.js)
 
-- Manifest glob: `src/modules/*/module.meta.js` (one level; module folders sit directly under `src/modules/`).
+- Manifest glob: `frontend/src/modules/*/module.meta.js` (one level; module folders sit directly under `frontend/src/modules/`).
 - Entry globs are **convention-narrowed**: `pages/**/*Page.{js,jsx}` and `widgets/**/*Widget.{js,jsx}`. Helper files that don't match the suffix bundle into their importer's chunk instead of becoming standalone lazy chunks.
 - **Never name a helper file `*Page.jsx` / `*Widget.jsx`** unless it is a registered entry — matched-but-unregistered files still produce wasted build chunks, and dev mode logs an `[rt-discovery]` orphan warning for them.
 - Validation is **aggregated**: startup throws ONE error listing every problem (missing entry, duplicate id, duplicate route, reserved route) — fix all at once.
@@ -65,7 +65,7 @@ import { registry, getModulePages, getModuleWidgets, getWidgetById, getShowcaseP
 ## Adding a New Demo Page (most common task)
 
 ```
-1. Create: src/modules/<module>/pages/<Name>Page.jsx  (default export required)
+1. Create: frontend/src/modules/<module>/pages/<Name>Page.jsx  (default export required)
 2. Register in module.meta.js:
    definePage({
      id: '<module>-<feature>',        // kebab-case, stable

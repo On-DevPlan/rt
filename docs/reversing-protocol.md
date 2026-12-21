@@ -19,7 +19,7 @@
 **不使用 AES / WebCrypto**——部署是纯 HTTP（`nginx.conf` 只有 `listen 80`，容器映射 `-p 81:80`，无域名无 TLS），
 属**非安全上下文**，`window.crypto.subtle` 恒为 `undefined`。
 
-全部原语自实现，前端（`public/reversing/js/hb-crypto.js`）与后端（`backend/.../reversing/crypto.py`）**必须逐字节一致**。
+全部原语自实现，前端（`frontend/public/reversing/js/hb-crypto.js`）与后端（`backend/.../reversing/crypto.py`）**必须逐字节一致**。
 
 | 原语 | 定义 |
 |---|---|
@@ -184,7 +184,7 @@ G8 PoW 用。无请求体。
 
 ---
 
-## 6. 前端谜题文件（`public/reversing/`，不进打包器）
+## 6. 前端谜题文件（`frontend/public/reversing/`，不进打包器）
 
 经典 `<script src>` 注入，DevTools Sources 里以**独立文件条目**出现（不是 `VM123` eval），保证可断点、可读。
 
@@ -210,5 +210,5 @@ G8 PoW 用。无请求体。
 服务器的 `reversing_master_salt` 见 `core/config.py`。
 `.tool/reversing-gen/gen.mjs` 与服务器**必须使用同一个盐**，否则 `final.blob` 无法解密。
 
-本地关卡的 `PROOF_n` 定义在各 `public/reversing/js/hb-gate-*.js` 内，服务器侧在
+本地关卡的 `PROOF_n` 定义在各 `frontend/public/reversing/js/hb-gate-*.js` 内，服务器侧在
 `backend/src/rt_backend/reversing/service.py` 保留同样一份副本用于验签。

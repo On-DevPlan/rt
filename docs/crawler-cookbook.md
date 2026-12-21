@@ -3,7 +3,7 @@
 > 路径前缀：`/api/{bilibili-crawler, bilibili-tools, skill-seekers, mediacrawler}`
 > 模块源码：`backend/src/rt_backend/{name}/`（每模块含 README.md + schemas.py）
 > 总迁移文档：`docs/crawler-webapi-migration.md`
-> 前端 Explorer：`/crawlers/<name>`（源码 `src/modules/crawlers/`）
+> 前端 Explorer：`/crawlers/<name>`（源码 `frontend/src/modules/crawlers/`）
 > 日期：2026-10-10
 
 ---
@@ -248,7 +248,7 @@ OpenAPI：`http://127.0.0.1:8080/docs`。
 
 ## 4. 前端 API Explorer 对应关系
 
-- `/crawlers/<name>` 每页 = `src/modules/crawlers/specs/<name>.js` 里的端点 spec 表驱动
+- `/crawlers/<name>` 每页 = `frontend/src/modules/crawlers/specs/<name>.js` 里的端点 spec 表驱动
 - 表单字段与各模块 `schemas.py` 一一对应；前端不做业务校验（422 错误回显由后端包办）
 - 每张卡片右上区域有 `<details>` 折叠的 curl 预览，随输入实时更新，可直接复制
 - 响应区：成功 → 可折叠 JSON；失败 → 红 banner（detail / msg / trace_id）

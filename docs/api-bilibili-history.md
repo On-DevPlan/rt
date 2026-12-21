@@ -212,12 +212,12 @@ PYTHONPATH=src uv run uvicorn rt_backend.main:app --port 8080
 # PowerShell
 $env:BILI_SESSDATA="你的 SESSDATA 值"
 $env:BILI_EXTRA_COOKIES="buvid3=xxx; bili_jct=yyy; DedeUserID=zzz"
-.venv/Scripts/python.exe ../scripts/_bili_smoke.py
+.venv/Scripts/python.exe ../frontend/scripts/_bili_smoke.py
 
 # bash
 export BILI_SESSDATA=xxx
 export BILI_EXTRA_COOKIES="..."
-uv run python ../scripts/_bili_smoke.py
+uv run python ../frontend/scripts/_bili_smoke.py
 ```
 
 ### 单元测试
@@ -244,5 +244,5 @@ uv run pytest tests/test_bilibili_history_router.py -v
 | `backend/src/rt_backend/bilibili_history/router.py`               | FastAPI 路由                   |
 | `backend/src/rt_backend/main.py`                                  | 第 73-74 行挂载路由            |
 | `backend/tests/test_bilibili_history_router.py`                   | 单元测试（用 respx 拦截 HTTP） |
-| `scripts/_bili_smoke.py`                                          | 真实 cookie 烟测               |
+| `frontend/scripts/_bili_smoke.py`                                          | 真实 cookie 烟测               |
 | `.claude/repo/bilibili-API-collect/docs/historytoview/history.md` | 上游 API 文档参考              |

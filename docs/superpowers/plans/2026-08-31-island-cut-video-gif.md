@@ -39,16 +39,16 @@
 | `backend/src/rt_backend/island_cut/video_island/router.py` | POST/GET/DELETE 端点 | Create |
 | `backend/src/rt_backend/main.py` | lifespan 建 store + 挂 video router | Modify |
 | `backend/tests/test_video_island.py` | 合成 MP4 → process → 断言；端点 + TTL | Create |
-| `src/modules/island-cut/schemes.js` | `ISLAND_CUT_TABS` 配置表 | Create |
-| `src/modules/island-cut/services/imageCutApi.js` | 从 `islandCutApi.js` 改名导出（保持对外 API 同名兼容） | Create |
-| `src/modules/island-cut/services/islandCutApi.js` | 删除或转 re-export shim（与 imageCutApi 等价） | Delete or modify |
-| `src/modules/island-cut/services/videoCutApi.js` | `cutVideoProcess(file, params)` + url 构造 | Create |
-| `src/modules/island-cut/pages/ImageCutPanel.jsx` | 从 IslandCutPage body 抽出，import 改 `imageCutApi` | Create |
-| `src/modules/island-cut/pages/VideoGifPanel.jsx` | 新：dropzone + 6 滑杆 + GIF 预览/下载 | Create |
-| `src/modules/island-cut/pages/VideoApngPanel.jsx` | 占位卡 | Create |
-| `src/modules/island-cut/pages/IslandCutPage.jsx` | 重写：NavBar + tabs 状态机 | Modify |
-| `src/modules/island-cut/components/IslandCutNavBar.jsx` | tab 切换条组件 | Create |
-| `src/modules/island-cut/pages/IslandCutPage.module.css` | +tab 切换 / apng 占位卡样式 | Modify |
+| `frontend/src/modules/island-cut/schemes.js` | `ISLAND_CUT_TABS` 配置表 | Create |
+| `frontend/src/modules/island-cut/services/imageCutApi.js` | 从 `islandCutApi.js` 改名导出（保持对外 API 同名兼容） | Create |
+| `frontend/src/modules/island-cut/services/islandCutApi.js` | 删除或转 re-export shim（与 imageCutApi 等价） | Delete or modify |
+| `frontend/src/modules/island-cut/services/videoCutApi.js` | `cutVideoProcess(file, params)` + url 构造 | Create |
+| `frontend/src/modules/island-cut/pages/ImageCutPanel.jsx` | 从 IslandCutPage body 抽出，import 改 `imageCutApi` | Create |
+| `frontend/src/modules/island-cut/pages/VideoGifPanel.jsx` | 新：dropzone + 6 滑杆 + GIF 预览/下载 | Create |
+| `frontend/src/modules/island-cut/pages/VideoApngPanel.jsx` | 占位卡 | Create |
+| `frontend/src/modules/island-cut/pages/IslandCutPage.jsx` | 重写：NavBar + tabs 状态机 | Modify |
+| `frontend/src/modules/island-cut/components/IslandCutNavBar.jsx` | tab 切换条组件 | Create |
+| `frontend/src/modules/island-cut/pages/IslandCutPage.module.css` | +tab 切换 / apng 占位卡样式 | Modify |
 
 ---
 
@@ -1054,10 +1054,10 @@ git commit -m "feat(island-cut): main.py 挂载 video_island router + lifespan s
 ## Task 7: 前端 — schemes.js + imageCutApi + videoCutApi
 
 **Files:**
-- Create: `src/modules/island-cut/schemes.js`
-- Create: `src/modules/island-cut/services/imageCutApi.js`（从 `islandCutApi.js` 改名，导出同名 API 函数以兼容）
-- Delete or modify: `src/modules/island-cut/services/islandCutApi.js`（保留 re-export shim 以避免被任何忘记更新处引用崩；可后续清理）
-- Create: `src/modules/island-cut/services/videoCutApi.js`
+- Create: `frontend/src/modules/island-cut/schemes.js`
+- Create: `frontend/src/modules/island-cut/services/imageCutApi.js`（从 `islandCutApi.js` 改名，导出同名 API 函数以兼容）
+- Delete or modify: `frontend/src/modules/island-cut/services/islandCutApi.js`（保留 re-export shim 以避免被任何忘记更新处引用崩；可后续清理）
+- Create: `frontend/src/modules/island-cut/services/videoCutApi.js`
 
 **Interfaces:**
 - Produces:
@@ -1068,7 +1068,7 @@ git commit -m "feat(island-cut): main.py 挂载 video_island router + lifespan s
 - [ ] **Step 1: 创建 `imageCutApi.js`（从原 `islandCutApi.js` 复制）））
 
 ```bash
-cp src/modules/island-cut/services/islandCutApi.js src/modules/island-cut/services/imageCutApi.js
+cp frontend/src/modules/island-cut/services/islandCutApi.js frontend/src/modules/island-cut/services/imageCutApi.js
 ```
 
 然后编辑 `imageCutApi.js`：把文件头注释里的"`/api/island-cut`"保留即可（url 不变）；其余 export 不变。
@@ -1159,7 +1159,7 @@ export const ISLAND_CUT_TABS = [
 - [ ] **Step 5: Commit**
 
 ```bash
-git add src/modules/island-cut/services/ src/modules/island-cut/schemes.js
+git add frontend/src/modules/island-cut/services/ frontend/src/modules/island-cut/schemes.js
 git commit -m "feat(island-cut): schemes.js tab 配置 + 拆 imageCutApi/videoCutApi"
 ```
 
@@ -1168,9 +1168,9 @@ git commit -m "feat(island-cut): schemes.js tab 配置 + 拆 imageCutApi/videoCu
 ## Task 8: 前端 — 拆出 ImageCutPanel + 写 IslandCutNavBar + 重写 IslandCutPage
 
 **Files:**
-- Create: `src/modules/island-cut/pages/ImageCutPanel.jsx`（原 `IslandCutPage.jsx` body 搬过来，import 改 `imageCutApi`）
-- Modify: `src/modules/island-cut/pages/IslandCutPage.jsx`（重写：NavBar + tabs 状态机）
-- Create: `src/modules/island-cut/components/IslandCutNavBar.jsx`
+- Create: `frontend/src/modules/island-cut/pages/ImageCutPanel.jsx`（原 `IslandCutPage.jsx` body 搬过来，import 改 `imageCutApi`）
+- Modify: `frontend/src/modules/island-cut/pages/IslandCutPage.jsx`（重写：NavBar + tabs 状态机）
+- Create: `frontend/src/modules/island-cut/components/IslandCutNavBar.jsx`
 
 **Interfaces:**
 - Produces:
@@ -1181,7 +1181,7 @@ git commit -m "feat(island-cut): schemes.js tab 配置 + 拆 imageCutApi/videoCu
 - [ ] **Step 1: 读当前 `IslandCutPage.jsx` 备改**
 
 ```bash
-wc -l src/modules/island-cut/pages/IslandCutPage.jsx src/modules/island-cut/pages/IslandCutPage.module.css
+wc -l frontend/src/modules/island-cut/pages/IslandCutPage.jsx frontend/src/modules/island-cut/pages/IslandCutPage.module.css
 ```
 
 - [ ] **Step 2: 创建 `ImageCutPanel.jsx`**
@@ -1310,9 +1310,9 @@ export default function IslandCutPage() {
 - [ ] **Step 6: Commit**
 
 ```bash
-git add src/modules/island-cut/pages/IslandCutPage.jsx \
-        src/modules/island-cut/pages/ImageCutPanel.jsx \
-        src/modules/island-cut/components/
+git add frontend/src/modules/island-cut/pages/IslandCutPage.jsx \
+        frontend/src/modules/island-cut/pages/ImageCutPanel.jsx \
+        frontend/src/modules/island-cut/components/
 git commit -m "feat(island-cut): 拆出 ImageCutPanel + IslandCutNavBar + IslandCutPage tabs 状态机"
 ```
 
@@ -1321,9 +1321,9 @@ git commit -m "feat(island-cut): 拆出 ImageCutPanel + IslandCutNavBar + Island
 ## Task 9: 前端 — VideoGifPanel + VideoApngPanel
 
 **Files:**
-- Create: `src/modules/island-cut/pages/VideoGifPanel.jsx`
-- Create: `src/modules/island-cut/pages/VideoApngPanel.jsx`
-- Modify: `src/modules/island-cut/pages/IslandCutPage.module.css`（+GIF 预览样式 / /apng 占位）
+- Create: `frontend/src/modules/island-cut/pages/VideoGifPanel.jsx`
+- Create: `frontend/src/modules/island-cut/pages/VideoApngPanel.jsx`
+- Modify: `frontend/src/modules/island-cut/pages/IslandCutPage.module.css`（+GIF 预览样式 / /apng 占位）
 
 **Interfaces:**
 - Produces:
@@ -1532,9 +1532,9 @@ export default function VideoApngPanel() {
 - [ ] **Step 4: Commit**
 
 ```bash
-git add src/modules/island-cut/pages/VideoGifPanel.jsx \
-        src/modules/island-cut/pages/VideoApngPanel.jsx \
-        src/modules/island-cut/pages/IslandCutPage.module.css
+git add frontend/src/modules/island-cut/pages/VideoGifPanel.jsx \
+        frontend/src/modules/island-cut/pages/VideoApngPanel.jsx \
+        frontend/src/modules/island-cut/pages/IslandCutPage.module.css
 git commit -m "feat(island-cut): VideoGifPanel + VideoApngPanel 占位 + video tab 样式"
 ```
 

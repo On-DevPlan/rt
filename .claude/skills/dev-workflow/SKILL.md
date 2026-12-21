@@ -6,6 +6,18 @@ description: Use when making code changes in this RT project, before committing,
 ---
 # RT Development Workflow
 
+## Repo Layout（monorepo）
+
+```
+backend/    FastAPI 后端（uv 管理，src layout）
+frontend/   React 前端（pnpm + Vite）—— 所有前端命令都在这个目录里跑
+deploy/     Dockerfile / Dockerfile.assets / nginx.conf / supervisord.conf / assets/
+docs/
+```
+
+`pnpm install` / `pnpm run build` / `pnpm dev` / `pnpm parse:algos` 都要先 `cd frontend`。
+`pnpm backend`（`cd ../backend && uv run uvicorn …`）与 `pnpm dev:all` 也在 `frontend/` 下跑。
+
 ## Critical Rule
 
 **Every code change MUST be followed by `pnpm run build` to verify compilation.**
@@ -24,7 +36,7 @@ This applies to:
 
 ```bash
 # Module structure
-src/modules/<module-id>/
+frontend/src/modules/<module-id>/
   module.meta.js
   pages/
     SomePage.jsx
@@ -68,7 +80,7 @@ If build fails:
 ## Module Meta Import Paths
 
 ```js
-// For files in src/modules/<x>/<y>/
+// For files in frontend/src/modules/<x>/<y>/
 // The correct import is:
 import { defineModule, definePage } from '../../framework/schema.js'
 ```

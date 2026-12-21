@@ -149,20 +149,20 @@ app.include_router(_build_bili(_http_dep))
 
 ### 烟测脚本
 
-`scripts/_bili_smoke.py` — 用真实 cookie 走端到端。
+`frontend/scripts/_bili_smoke.py` — 用真实 cookie 走端到端。
 
 **使用**（重要：SESSDATA 走环境变量，不进 git）：
 
 ```powershell
 $env:BILI_SESSDATA="你的 SESSDATA"
 $env:BILI_EXTRA_COOKIES="buvid3=...; bili_jct=...; DedeUserID=..."
-.venv/Scripts/python.exe ../scripts/_bili_smoke.py
+.venv/Scripts/python.exe ../frontend/scripts/_bili_smoke.py
 ```
 
 ```bash
 export BILI_SESSDATA=xxx
 export BILI_EXTRA_COOKIES="..."
-uv run python ../scripts/_bili_smoke.py
+uv run python ../frontend/scripts/_bili_smoke.py
 ```
 
 ---
